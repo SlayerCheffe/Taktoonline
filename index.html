@@ -105,6 +105,10 @@ svg.weltkarte text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif}
 /* Tablet und Handy */
 @media(max-width:1200px){.spieler{font-size:.84em}.spieler th,.spieler td{padding-inline:.25em}}
 @media(min-width:901px){body:not([data-seite=spiel]) .menueknopf{display:none}}
+.kopfausz{display:flex;gap:.3em;align-items:center;align-self:center;justify-content:flex-end;flex-wrap:wrap}
+.kopfausz span{display:flex;align-items:center;gap:.15em;background:#dcdcfb;color:#000;border:2px solid #8f8fe0;border-radius:.6em;padding:0 .4em;line-height:1.4;white-space:nowrap}
+.kopfausz span.ich{border-color:#ffe34d}.kopfausz span.viel{background:#d8160c;color:#fff;border-color:#fff}
+.kopfausz .sym{width:1.25em;height:1.25em;margin:0}.kopfausz i{display:flex;align-items:center;font-style:normal;font-weight:700;font-size:.85em;margin-left:.25em}
 @media(max-width:900px){
   #nav{display:none}.menueknopf span{display:none}#inhalt{padding:.2em .8em 3em}h1{font-size:1.55em}.logo{height:2.7em}.kopfinfo{font-size:.76em;padding-left:.6em;line-height:1.25}.uhrzeit #uhrzeit{display:none}.zeile label{min-width:100%}.adresse{font-size:1.5em}
   body.tv[data-seite=spiel]{height:auto;overflow:visible}
@@ -115,10 +119,10 @@ svg.weltkarte text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif}
 @media(max-width:900px) and (orientation:portrait){
   #spiel{display:block}#karte{aspect-ratio:550/396}#feld{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--rand)}body[data-seite=spiel] #kopf{position:static}
   .kn{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;width:100%}.kn button{flex:none}.kn2{width:100%}#landname{flex:1;min-width:0;font-size:.92em}#leiste{border:0;overflow:visible}
-  #sieg{position:fixed;z-index:30}
+  #sieg{position:fixed;z-index:30}#kopf{flex-wrap:wrap;row-gap:.25em}.kopfausz{order:5;width:100%;justify-content:center}
 }
 @media(max-width:1000px) and (orientation:landscape) and (max-height:560px){
-  body{font-size:14px}body[data-seite=spiel],body.tv[data-seite=spiel]{height:100dvh;overflow:hidden}#kopf{padding-block:.15em}.logo{height:2em}#spiel{grid-template-columns:minmax(0,1fr) 19em}.kn{display:none}.spieler{font-size:.82em}#leiste{padding:.4em .6em 1em}#kartenknoepfe{padding:.2em .4em}
+  body{font-size:14px}.kopfausz{gap:.2em;font-size:.95em;flex-wrap:nowrap}.kopfausz span{padding:0 .25em}body[data-seite=spiel],body.tv[data-seite=spiel]{height:100dvh;overflow:hidden}#kopf{padding-block:.15em}.logo{height:2em}#spiel{grid-template-columns:minmax(0,1fr) 19em}.kn{display:none}.spieler{font-size:.82em}#leiste{padding:.4em .6em 1em}#kartenknoepfe{padding:.2em .4em}
 }
 @media(prefers-reduced-motion:reduce){.uziel,.utipp,.siegkarte{animation:none}}
 
@@ -141,7 +145,10 @@ WE.HISTORIE=[
     'Visitenkarte: über Profile oder durch Antippen eines Namens in der Spielertabelle',
     'Spielertabelle: neue Spalte „Neu“ (Truppen nach aktuellem Stand, ohne Tausch)',
     'Beim Angriff wird die zuletzt gewählte Angreiferzahl gemerkt',
-    'Ländernamen sind immer an und werden nur je Spiel ausgeblendet']},
+    'Ländernamen sind immer an und werden nur je Spiel ausgeblendet',
+    'Es steuert nur, wer dran ist: Der Gastgeber kann nicht mehr für Handy-Spieler ziehen (Farbe übergeben geht weiter unter „Plätze“)',
+    'Meldet sich ein Spieler neu an, steht beim früheren Eintrag „(alt)“',
+    'Auszeichnungen aller Spieler oben in der Kopfzeile, die eigenen nach Sorten, ab 4 rot']},
   {v:'0.1',datum:'26.12.2026',punkte:[
     'Erste Testversion nach dem Vorbild von Takto',
     'Weltkarte originalgetreu nach der alten Grafik: 42 Länder, 6 Kontinente, 83 Verbindungen, gestrichelte Seewege',
@@ -1031,11 +1038,12 @@ function Raum(env){
   this.handy=function(token,online){const h=handy(token);if(h&&h.online!==online){h.online=online;env.geaendert();}};
   this.nachricht=function(c,m){
     const tv=c.rolle==='tv',x=S.spiel,mein=tv||!x?-1:x.sitze.findIndex(s=>s.typ==='phone'&&s.token===c.token);S.meldung='';
-    const darf=()=>{if(!S.spiel||S.spiel.g.sieger)return false;const s=S.spiel.sitze[S.spiel.g.dran];return s.typ!=='ai'&&(tv||S.spiel.g.dran===mein);};
+    const darf=()=>{if(!S.spiel||S.spiel.g.sieger)return false;const s=S.spiel.sitze[S.spiel.g.dran];return s.typ==='tv'?tv:s.typ==='phone'&&S.spiel.g.dran===mein;};   /* nur wer dran ist, steuert */
     switch(m.a){
       case'join':{
         const name=String(m.name||'').replace(/\s+/g,' ').trim().slice(0,16);if(tv||!name||VERBOTEN.includes(name))return;
-        let h=handy(c.token);if(!h){if(S.handys.length>=12)return;h={token:c.token};S.handys.push(h);}h.name=name;h.online=true;
+        let h=handy(c.token);if(!h){if(S.handys.length>=12)return;h={token:c.token};S.handys.push(h);}h.name=name;h.online=true;h.alt=false;
+        S.handys.forEach(o=>{if(o!==h&&o.name.toLowerCase()===name.toLowerCase())o.alt=true;});   /* Neuanmeldung: früheren Eintrag kennzeichnen */
         if(x&&!x.g.sieger&&!x.sitze.some(s=>s.token===c.token)){const s=x.sitze.find(s=>s.typ==='phone'&&s.name.toLowerCase()===name.toLowerCase()&&!(handy(s.token)||{}).online);if(s)s.token=c.token;}
         if(!L.sitze.some(s=>s.token===c.token)){let i=L.sitze.findIndex(s=>s.typ==='phone'&&!handy(s.token));if(i<0)i=L.sitze.findIndex(s=>s.typ==='ai');if(i>=0){L.sitze[i]=neuSitz('phone',name,2,c.token);markt();}}
         break;}
@@ -1098,10 +1106,11 @@ function Raum(env){
       const g=x.g,mein=tv?-1:x.sitze.findIndex(s=>s.typ==='phone'&&s.token===c.token);if(!tv&&mein<0){o.fremd=true;return o;}
       const menschen=x.sitze.map((s,i)=>s.typ==='tv'?i:-1).filter(i=>i>=0),sehe=tv?menschen:[mein],s=x.sitze[g.dran];
       const zeigNamen=g.opts.namen||g.sieger||x.sitze.length===0,p=g.sp[g.dran];
+      const meins=s.typ==='tv'?tv:s.typ==='phone'&&g.dran===mein;
       o.spiel={id:x.id,nr:x.nr,namenAus:!!x.namenAus,start:x.start,letzter:x.letzter,uhr:x.uhr,uhrRest:S.uhrBis?Math.max(0,S.uhrBis-Date.now()):0,g:R.sicht(g,sehe),sehe,mein,
         sitze:x.sitze.map((q,i)=>({typ:q.typ,level:q.level,name:zeigNamen||sehe.includes(i)?q.name:R.FARBEN[i].name,ab:q.typ==='phone'&&!(handy(q.token)||{}).online})),
-        darf:!g.sieger&&s.typ!=='ai'&&(tv||g.dran===mein),saetze:s.typ!=='ai'&&(tv||g.dran===mein)?R.saetze(p.ausz):[],undo:S.undo.length>0&&s.typ!=='ai'&&(tv||g.dran===mein),
-        tipp:S.tipp&&S.tipp.nr===g.nr&&(tv||S.tipp.p===mein)?S.tipp:null,ev:S.ev,evNr:S.evNr,schnell:S.schnell,neu:S.neu,
+        darf:!g.sieger&&meins,saetze:meins?R.saetze(p.ausz):[],undo:S.undo.length>0&&meins,
+        tipp:S.tipp&&S.tipp.nr===g.nr&&(tv?x.sitze[S.tipp.p].typ==='tv':S.tipp.p===mein)?S.tipp:null,ev:S.ev,evNr:S.evNr,schnell:S.schnell,neu:S.neu,
         turnier:x.turnier?(t=>!t?null:t.runden?{id:t.id,name:t.name,wm:true,weiter:!t.ende&&offeneSpiele(t,true).length>0,ende:!!t.ende,info:x.wm?(x.wm.r===t.runden.length-1&&t.runden[x.wm.r].length===1?'Finale':'Runde '+(x.wm.r+1)+', Gruppe '+(x.wm.gr+1)):''}:{id:t.id,name:t.name,spiel:Math.min(t.anzahl,t.spiele.length+(g.sieger?0:1)),von:t.anzahl,ende:!!t.ende})(turniere.find(t=>t.id===x.turnier)):null};
     }
     return o;
@@ -1738,19 +1747,26 @@ function verschieben(){if(wahl.von==null||wahl.nach==null)return;const a={t:'sch
 const NAV=()=>[['','',[['home','Homepage']]],['Informationen','',[['kurz','In aller Kürze'],['faq','FAQ'],['anleitung','Spielanleitung'],['highscore','Highscore'],['versionen','Versionen']]],
   ['Spielbereich','',(TV?[['markt','Marktplatz'],['uebersicht','Übersicht']]:[]).concat([['turniere','Turniere'],['archiv','Spiele Archiv']])],['Userbereich','',[['profile','Profile'],['einstellungen','Einstellungen']]]];
 const navHtml=()=>(TV&&S.exe?btn('beenden','⏻ Spiel beenden',{},'breit'):'')+(S.spiel?btn('seite','▶ Zum laufenden Spiel',{s:'spiel'},'haupt breit'):'')+NAV().map(([t,,l])=>`${t?`<h4>${t}</h4>`:''}${l.filter(([k])=>TV||k!=='home').map(([k,n])=>btn('seite',n,{s:k},seite===k||(k==='highscore'&&P.reiter.includes(seite))?'an':'')).join('')}`).join('');
+/* Auszeichnungen aller Spieler in der Kopfzeile; die eigenen Sorten nur, wenn man sie sehen darf */
+function kopfAusz(){
+  const x=S.spiel,g=x.g,b=blick();
+  return`<div class="kopfausz">${x.sitze.map((s,i)=>{const p=g.sp[i];if(p.raus)return'';const n=R.anzAusz(p),ich=!g.sieger&&i===b&&p.ausz&&offen(i);
+    return`<span class="${ich?'ich ':''}${n>=4?'viel':''}" title="${E(s.name)}: Auszeichnungen ${n}">${Y.pferdIcon(i)}<b>${n}</b>${ich?[0,1,2].map(a=>`<i title="${R.AUSZ[a][1]}">${Y.auszIcon(a)}${p.ausz[a]}</i>`).join(''):''}</span>`;}).join('')}</div>`;
+}
 function kopf(){
   const x=S.spiel,z=seite==='spiel'&&x?`<div class="kopfinfo"><b>Spiel ${x.nr}</b>${x.turnier?` · ${E(x.turnier.name)} (${x.turnier.wm?x.turnier.info:x.turnier.spiel+'/'+x.turnier.von})`:''}<br>Runde ${x.g.runde} · ${E(R.optText('typ',x.g.opts.typ))}</div>`:'';
-  return`<button class="logoknopf" data-a="seite" data-s="${TV?'home':x?'spiel':'warten'}">${LOGO}</button>${z}<div class="uhrzeit"><span id="uhrzeit"></span><small>Version ${WE.VERSION}</small></div>${btn('menue','☰<span> Menü</span>',{},'menueknopf')}`;
+  return`<button class="logoknopf" data-a="seite" data-s="${TV?'home':x?'spiel':'warten'}">${LOGO}</button>${z}${z?kopfAusz():''}<div class="uhrzeit"><span id="uhrzeit"></span><small>Version ${WE.VERSION}</small></div>${btn('menue','☰<span> Menü</span>',{},'menueknopf')}`;
 }
 
 /* ---------- Startseite ---------- */
-function handyListe(){return S.handys&&S.handys.length?`<div class="zeile">${S.handys.map(h=>`<span class="marke">${h.online?'🟢':'⚪'} ${E(h.name)} ${btn('handyWeg','✕',{t:h.token},'mini')}</span>`).join('')}</div>`:'';}
+const handyName=h=>h.name+(h.alt?' (alt)':'');
+function handyListe(){return S.handys&&S.handys.length?`<div class="zeile">${S.handys.map(h=>`<span class="marke">${h.online?'🟢':'⚪'} ${E(handyName(h))} ${btn('handyWeg','✕',{t:h.token},'mini')}</span>`).join('')}</div>`:'';}
 function onlineBlock(kompakt){const o=S.online;if(!TV||!o||!o.kann)return'';
   if(!o.an)return`<div class="karte${kompakt?' kompakt':''}"><h2>Online mit Kumpels</h2><p>Von verschiedenen Orten spielen. Du bist der Gastgeber und lässt diese Seite offen.</p><div class="knoepfe">${btn('onlineAn','🌐 Online-Spiel öffnen',{},'haupt')}</div></div>`;
   return`<div class="karte qr${kompakt?' kompakt':''}">${qr.svg(o.link)}<div><h2>Online mitspielen</h2><p>${o.verbunden?'Link schicken oder QR-Code scannen lassen:':'Verbinde mit dem Relais …'}</p><div class="adresse">${E(o.code)}</div><p class="leise" style="word-break:break-all">${E(o.link)}</p><div class="zeile">${btn('linkKopieren','📋 Link kopieren',{},'haupt')}${btn('onlineAus','Online beenden',{},'klein')}</div>${LOKAL?handyListe():''}</div></div>`;}
 function qrBlock(kompakt){return lanBlock(kompakt)+onlineBlock(kompakt);}
 function lanBlock(kompakt){if(LOKAL||!TV)return'';const u=S.urls[0];if(!u)return'<div class="karte"><p>Kein Netzwerk gefunden. Handys können gerade nicht mitspielen.</p></div>';const kurz=u.replace('http://','');
-  return`<div class="karte qr${kompakt?' kompakt':''}">${qr.svg(u)}<div><h2>Mit dem Handy mitspielen</h2><p>QR-Code scannen oder im Browser eingeben:</p><div class="adresse">${E(kurz)}</div><p class="leise">Handy und PC müssen im selben WLAN sein. Tablet als Tafel: ${E(kurz.replace('/handy','/tv'))}${S.code?` · Code <b>${E(S.code)}</b>`:''}</p>${S.handys.length?`<div class="zeile">${S.handys.map(h=>`<span class="marke">${h.online?'🟢':'⚪'} ${E(h.name)} ${btn('handyWeg','✕',{t:h.token},'mini')}</span>`).join('')}</div>`:''}</div></div>`;}
+  return`<div class="karte qr${kompakt?' kompakt':''}">${qr.svg(u)}<div><h2>Mit dem Handy mitspielen</h2><p>QR-Code scannen oder im Browser eingeben:</p><div class="adresse">${E(kurz)}</div><p class="leise">Handy und PC müssen im selben WLAN sein. Tablet als Tafel: ${E(kurz.replace('/handy','/tv'))}${S.code?` · Code <b>${E(S.code)}</b>`:''}</p>${S.handys.length?`<div class="zeile">${S.handys.map(h=>`<span class="marke">${h.online?'🟢':'⚪'} ${E(handyName(h))} ${btn('handyWeg','✕',{t:h.token},'mini')}</span>`).join('')}</div>`:''}</div></div>`;}
 function seiteHome(){
   const n=S.laufend.length;
   return`<div class="start"><p class="slogan">Das ultimative Strategiespiel</p>${LOGO.replace('id="lg"','id="lg2"').replace('url(#lg)','url(#lg2)')}<p>6 Kontinente, 42 Länder, 3 bis 6 Spieler. Menschen und Computer an einem Tisch.</p>
@@ -1762,7 +1778,7 @@ const auswahl=(a,werte,ist,daten)=>`<select data-a="${a}"${Object.entries(daten|
 const STUFEN=[[1,'Leicht'],[2,'Mittel'],[3,'Schwer'],[4,'Meister']];
 function seiteMarkt(){
   const M=S.markt,n=M.sitze.length,team=M.opts.typ==='team',typen=[['tv',LOKAL?'🙂 Mensch':'🖥 Hier']].concat(LOKAL&&!(S.online&&S.online.an)?[]:[['phone','📱 Handy']],[['ai','🤖 Computer']]);
-  const sitze=M.sitze.map((s,i)=>`${team&&i%2===0?`<h3>Team ${i/2+1}</h3>`:''}<div class="sitz"><b>${i+1}</b>${pillen('sitzTyp',typen,s.typ,{i})}${s.typ==='ai'?auswahl('sitzStufe',STUFEN,s.level,{i}):s.typ==='tv'?`<input data-a="sitzName" data-i="${i}" value="${E(s.name)}" maxlength="16" aria-label="Name">`:S.handys&&S.handys.length?auswahl('sitzHandy',[['','Handy wählen …']].concat(S.handys.map(h=>[h.token,h.name])),s.token||'',{i}):'<em>wartet auf ein Handy …</em>'}</div>`).join('');
+  const sitze=M.sitze.map((s,i)=>`${team&&i%2===0?`<h3>Team ${i/2+1}</h3>`:''}<div class="sitz"><b>${i+1}</b>${pillen('sitzTyp',typen,s.typ,{i})}${s.typ==='ai'?auswahl('sitzStufe',STUFEN,s.level,{i}):s.typ==='tv'?`<input data-a="sitzName" data-i="${i}" value="${E(s.name)}" maxlength="16" aria-label="Name">`:S.handys&&S.handys.length?auswahl('sitzHandy',[['','Handy wählen …']].concat(S.handys.map(h=>[h.token,handyName(h)])),s.token||'',{i}):'<em>wartet auf ein Handy …</em>'}</div>`).join('');
   const opt=R.OPTIONEN.map(o=>`<h3>${E(o.name)}</h3>${pillen('opt',o.werte,M.opts[o.k],{k:o.k})}<p class="leise">${E((o.werte.find(w=>w[0]===M.opts[o.k])||[])[2]||'')}</p>`).join('');
   return`<h1>Marktplatz</h1><p class="mitte">Hier legst du ein neues Spiel oder ein Turnier an.</p>${qrBlock(1)}<div class="zwei"><div class="karte"><h2>Spieler</h2><h3>Anzahl Spieler</h3>${pillen('anzahl',[[3,'3'],[4,'4'],[5,'5'],[6,'6']],n)}${sitze}
     ${M.sitze.some(s=>s.typ==='ai')?`<div class="zeile"><label>Alle Computer auf</label>${STUFEN.map(([v,t])=>btn('alleStufen',t,{v},'klein')).join('')}</div>`:''}
@@ -1861,7 +1877,7 @@ function fensterHtml(){
   if(f==='menue')h=`<div class="navfenster">${navHtml()}</div>`;
   if(f==='anleitung')h=P.anleitung();
   if(f==='verlauf'&&x){let r=0;h='<h1>Verlauf</h1><div class="verlauf">'+x.g.log.slice().reverse().map(e=>{const k=e.r!==r?`<h3>Runde ${r=e.r}</h3>`:'';return k+`<div>${logText(e)}</div>`;}).join('')+'</div>';}
-  if(f==='plaetze'&&x)h=`<h1>Plätze</h1><p>Eine Farbe an Mensch, Handy oder Computer übergeben. Das Spiel läuft weiter.</p>${x.sitze.map((s,i)=>x.g.sp[i].raus?'':`<div class="sitz">${Y.pferdIcon(i)}<b>${E(s.name)}</b>${pillen('platzTyp',[['tv',LOKAL?'Mensch':'🖥 Hier']].concat(LOKAL&&!(S.online&&S.online.an)?[]:[['phone','📱 Handy']],[['ai','🤖 Computer']]),s.typ,{i})}${s.typ==='ai'?auswahl('platzStufe',STUFEN,s.level,{i}):s.typ==='phone'?auswahl('platzHandy',[['','Handy wählen …']].concat(S.handys.map(q=>[q.token,q.name])),'',{i}):`<input data-a="platzName" data-i="${i}" value="${E(s.name)}" maxlength="16">`}</div>`).join('')}`;
+  if(f==='plaetze'&&x)h=`<h1>Plätze</h1><p>Eine Farbe an Mensch, Handy oder Computer übergeben. Das Spiel läuft weiter.</p>${x.sitze.map((s,i)=>x.g.sp[i].raus?'':`<div class="sitz">${Y.pferdIcon(i)}<b>${E(s.name)}</b>${pillen('platzTyp',[['tv',LOKAL?'Mensch':'🖥 Hier']].concat(LOKAL&&!(S.online&&S.online.an)?[]:[['phone','📱 Handy']],[['ai','🤖 Computer']]),s.typ,{i})}${s.typ==='ai'?auswahl('platzStufe',STUFEN,s.level,{i}):s.typ==='phone'?auswahl('platzHandy',[['','Handy wählen …']].concat(S.handys.map(q=>[q.token,handyName(q)])),'',{i}):`<input data-a="platzName" data-i="${i}" value="${E(s.name)}" maxlength="16">`}</div>`).join('')}`;
   if(f==='vk')h=P.vk(ST,fenster.n);
   if(f==='schluss'){const a=ST.archiv.find(a=>a.nr===fenster.nr);if(a)h=`<h1>Schlusskarte von Spiel ${a.nr}</h1><div id="schlusskarte"></div><p class="mitte">🏆 <b>${a.sieger.map(i=>E(a.leute[i].n)).join(' & ')}</b> · ${P.grund({opts:a.opts,grund:a.grund,aufgabe:a.aufgaben[a.grund.p]},a.leute.map(l=>l.n))}</p><table class="werte">${a.leute.map((l,i)=>`<tr><td>${Y.pferdIcon(i)}${E(l.n)}</td><td>${E(R.aufgabeText({opts:a.opts},a.aufgaben[i]))}</td></tr>`).join('')}</table>`;}
   return`<div class="abdeckung" data-a="zu"></div><div class="dialog" role="dialog"><div class="dialoginhalt">${h}</div>${btn('zu','Schließen',{},'haupt breit')}</div>`;
