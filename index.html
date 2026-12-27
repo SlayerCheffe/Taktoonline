@@ -122,13 +122,18 @@ svg.weltkarte text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif}
 }
 @media(prefers-reduced-motion:reduce){.uziel,.utipp,.siegkarte{animation:none}}
 </style></head>
-<body><script>window.ROLLE='tv';window.LOKAL=true;</script><script>
+<body><script>{const r=(new URLSearchParams(location.search).get('raum')||'').toUpperCase();if(/^[A-Z2-9]{6}$/.test(r)){window.ROLLE='handy';window.GAST=r;}else{window.ROLLE='tv';window.LOKAL=true;}}</script><script>
 /* Versionsnummer und Versionshistorie (im Menü unter „Versionen“). Neue Einträge oben anfügen. */
 (function(){
 const WE=globalThis.WE||(globalThis.WE={});
 WE.NAME='Slayer Cheffes Welteroberung';
-WE.VERSION='0.1';
+WE.VERSION='0.2';
+WE.WEBSEITE='https://slayercheffe.github.io/Taktoonline/';
 WE.HISTORIE=[
+  {v:'0.2',datum:'27.12.2026',punkte:[
+    'Online mit Freunden von verschiedenen Orten: Einer ist Gastgeber, die anderen kommen per Link oder QR-Code dazu (ohne eigenen Server)',
+    'Windows: Welteroberung.exe startet das Spiel mit Edge im Vollbild ohne Favoritenleiste',
+    'Im Menü der .exe: „Spiel beenden“ schließt das ganze Spiel']},
   {v:'0.1',datum:'26.12.2026',punkte:[
     'Erste Testversion nach dem Vorbild von Takto',
     'Weltkarte originalgetreu nach der alten Grafik: 42 Länder, 6 Kontinente, 83 Verbindungen, gestrichelte Seewege',
@@ -984,6 +989,8 @@ function Raum(env){
           case'titelNeu':{const n=String(m.n||'').trim().slice(0,20),t=String(m.t||'').trim().slice(0,60);if(!n||!t||VERBOTEN.includes(n))return;titel.unshift({d:jetzt(),n,t,art:'ehre'});stamm('titel',titel);break;}
           case'titelWeg':titel.splice(m.i|0,1);stamm('titel',titel);break;
           case'profilWeg':delete profile[m.n];stamm('profile',profile);break;
+          case'onlineAn':if(env.online)env.online.start();break;
+          case'onlineAus':if(env.online)env.online.stop();break;
           case'handyWeg':S.handys=S.handys.filter(h=>h.token!==m.token);L.sitze.forEach((s,i)=>{if(s.token===m.token)L.sitze[i]=neuSitz('ai');});markt();break;
           default:return;
         }
@@ -1000,6 +1007,7 @@ function Raum(env){
     const tv=c.rolle==='tv',ich=handy(c.token),x=S.spiel;
     const o={rolle:c.rolle,version:WE.VERSION,einst,meldung:S.meldung,stammNr:S.stammNr,urls:env.urls?env.urls():[],code:tv&&env.code||null,
       ich:ich?{name:ich.name,platz:L.sitze.findIndex(s=>s.token===c.token)}:null,
+      online:tv&&env.online?env.online.info():null,exe:tv&&!!env.exe,
       markt:{opts:L.opts,starter:L.starter,uhr:L.uhr,fehler:pruefeMarkt(),sitze:L.sitze.map((s,i)=>({typ:s.typ,name:s.name,level:s.level,anzeige:sitzName(s,i),token:tv?s.token:undefined}))}};
     if(tv){o.handys=S.handys;o.laufend=laufend;}
     if(x){
@@ -1226,7 +1234,8 @@ P.anleitung=()=>titel('Spielanleitung')+`<div class="text">
 
 P.faq=wt=>titel('Fragen und Antworten')+`<div class="text faq">
 <h3>Wie fange ich an?</h3><p>Auf dem Marktplatz die Spieler und Regeln einstellen und „Spiel starten“ drücken.</p>
-${window.LOKAL?'':`<h3>Wie kommen Handys dazu?</h3><p>Den QR-Code auf der Startseite scannen, Namen eintippen, fertig. Handy und PC müssen im selben WLAN sein.</p>
+<h3>Wie spielen wir online?</h3><p>Der Gastgeber drückt auf der Startseite „Online-Spiel öffnen“ und schickt den Link. Die anderen öffnen ihn und tippen ihren Namen ein. Die Seite des Gastgebers muss offen und sein Gerät wach bleiben. Die Übertragung läuft verschlüsselt über freie öffentliche Relais.</p>
+${window.LOKAL||window.GAST?'':`<h3>Wie kommen Handys dazu?</h3><p>Den QR-Code auf der Startseite scannen, Namen eintippen, fertig. Handy und PC müssen im selben WLAN sein.</p>
 <h3>Was sieht man am Fernseher nicht?</h3><p>Die geheimen Aufgaben und die Art der Auszeichnungen. Wer am Fernseher selbst spielt, deckt seine Aufgabe mit einem Knopf auf.</p>`}
 <h3>Muss jemand gehen?</h3><p>Unter „Plätze“ kann der Computer eine Farbe übernehmen, auch mitten im Spiel. Zurücktauschen geht jederzeit.</p>
 <h3>Wie viele Spiele können gleichzeitig laufen?</h3><p>Bis zu 20. Alle stehen in der Übersicht.</p>
@@ -1307,10 +1316,149 @@ P.turniere=(ST,o)=>{
 };
 })();
 
+/* Eigener QR-Code-Erzeuger: Bytemodus, Fehlerkorrektur M, Versionen 1–6 */
+(function(){
+const EC=[null,[10,1,16],[16,1,28],[26,1,44],[18,2,32],[24,2,43],[16,4,27]]; /* [EC je Block, Blöcke, Daten je Block] */
+const EXP=[],LOG=[];for(let i=0,x=1;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x>255)x^=0x11d;}
+const mul=(a,b)=>a&&b?EXP[(LOG[a]+LOG[b])%255]:0;
+function rs(data,n){let gen=[1];for(let i=0;i<n;i++){const nx=Array(gen.length+1).fill(0);gen.forEach((c,j)=>{nx[j]^=c;nx[j+1]^=mul(c,EXP[i]);});gen=nx;}
+  const res=Array(n).fill(0);for(const d of data){const f=d^res.shift();res.push(0);for(let i=0;i<n;i++)res[i]^=mul(gen[i+1],f);}return res;}
+function qr(text){
+  const bytes=[...new TextEncoder().encode(text)];
+  let v=1;while(v<7&&bytes.length+2>EC[v][1]*EC[v][2])v++;if(v>6)throw new Error('Text zu lang');
+  const[ecn,nb,dn]=EC[v],cap=nb*dn;
+  const bits=[];const put=(val,n)=>{for(let i=n-1;i>=0;i--)bits.push(val>>i&1);};
+  put(4,4);put(bytes.length,8);bytes.forEach(b=>put(b,8));put(0,Math.min(4,cap*8-bits.length));while(bits.length%8)bits.push(0);
+  const d=[];for(let i=0;i<bits.length;i+=8)d.push(parseInt(bits.slice(i,i+8).join(''),2));
+  for(let p=0;d.length<cap;p++)d.push(p%2?0x11:0xec);
+  const blocks=[],ecs=[];for(let b=0;b<nb;b++){const bl=d.slice(b*dn,(b+1)*dn);blocks.push(bl);ecs.push(rs(bl,ecn));}
+  const all=[];for(let i=0;i<dn;i++)for(const b of blocks)all.push(b[i]);for(let i=0;i<ecn;i++)for(const e of ecs)all.push(e[i]);
+  const N=17+4*v,M=Array.from({length:N},()=>Array(N).fill(null));
+  const set=(x,y,val)=>{if(x>=0&&y>=0&&x<N&&y<N)M[y][x]=val?1:0;};
+  for(const[cx,cy]of[[3,3],[N-4,3],[3,N-4]])for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){const r=Math.max(Math.abs(x),Math.abs(y));set(cx+x,cy+y,r!==2&&r!==4);}
+  for(let i=8;i<N-8;i++){set(i,6,i%2===0);set(6,i,i%2===0);}
+  if(v>1){const c=N-7;for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)set(c+x,c+y,Math.max(Math.abs(x),Math.abs(y))!==1);}
+  const fmt=mask=>{let data=(0<<3)|mask,r=data;for(let i=0;i<10;i++)r=(r<<1)^((r>>9)*0x537);const b=((data<<10)|r)^0x5412,g=i=>b>>i&1;
+    for(let i=0;i<=5;i++)set(8,i,g(i));set(8,7,g(6));set(8,8,g(7));set(7,8,g(8));for(let i=9;i<15;i++)set(14-i,8,g(i));
+    for(let i=0;i<8;i++)set(N-1-i,8,g(i));for(let i=8;i<15;i++)set(8,N-15+i,g(i));set(8,N-8,1);};
+  fmt(0);
+  const data=[];let k=0;
+  for(let right=N-1;right>=1;right-=2){if(right===6)right=5;for(let t=0;t<N;t++){for(let j=0;j<2;j++){const x=right-j,up=((right+1)&2)===0,y=up?N-1-t:t;
+    if(M[y][x]===null){M[y][x]=k<all.length*8?(all[k>>3]>>(7-(k&7)))&1:0;k++;data.push([x,y]);}}}}
+  const F=[(x,y)=>(x+y)%2===0,(x,y)=>y%2===0,(x,y)=>x%3===0,(x,y)=>(x+y)%3===0,(x,y)=>((x/3|0)+(y/2|0))%2===0,(x,y)=>x*y%2+x*y%3===0,(x,y)=>(x*y%2+x*y%3)%2===0,(x,y)=>((x+y)%2+x*y%3)%2===0];
+  const flip=m=>{for(const[x,y]of data)if(F[m](x,y))M[y][x]^=1;};
+  const penalty=()=>{let p=0,dark=0;for(let a=0;a<2;a++)for(let i=0;i<N;i++){let run=1,line='';for(let j=0;j<N;j++){const c=a?M[j][i]:M[i][j];line+=c;if(j){const q=a?M[j-1][i]:M[i][j-1];if(c===q){run++;if(run===5)p+=3;else if(run>5)p++;}else run=1;}}
+      for(let j=0;j+11<=N;j++){const s=line.substr(j,11);if(s==='10111010000'||s==='00001011101')p+=40;}}
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){dark+=M[y][x];if(x<N-1&&y<N-1&&M[y][x]===M[y][x+1]&&M[y][x]===M[y+1][x]&&M[y][x]===M[y+1][x+1])p+=3;}
+    return p+Math.floor(Math.abs(dark*20/(N*N)-10))*10;};
+  let best=0,bp=1e9;for(let m=0;m<8;m++){flip(m);fmt(m);const p=penalty();if(p<bp){bp=p;best=m;}flip(m);}
+  flip(best);fmt(best);return M;
+}
+qr.svg=function(text){const M=qr(text),N=M.length;let d='';M.forEach((r,y)=>r.forEach((c,x)=>{if(c)d+=`M${x+4} ${y+4}h1v1h-1z`;}));
+  return`<svg viewBox="0 0 ${N+8} ${N+8}" shape-rendering="crispEdges"><rect width="${N+8}" height="${N+8}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;};
+if(typeof module!=='undefined')module.exports=qr;else globalThis.qr=qr;
+})();
+
+/* Online von verschiedenen Orten ohne eigenen Server: freie öffentliche MQTT-Relais, Inhalt mit dem Raumcode verschlüsselt.
+   Relais-Teil wie bei Weltfussball (netz.js/relais.js). Ein Gastgeber (Browser oder PC) rechnet, die Gäste bekommen ihre Sicht.
+   Läuft im Browser und in Node ab Version 22. */
+(function(){
+const WE=globalThis.WE||(globalThis.WE={});
+const RELAIS=()=>{try{const x=JSON.parse((typeof process!=='undefined'&&process.env&&process.env.WE_RELAIS)||localStorage.getItem('we-relais'));if(x)return x;}catch(e){}
+  return['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://test.mosquitto.org:8081/mqtt'];};
+const ZEICHEN='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const zufall=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return a;};
+const neuCode=()=>Array.from(zufall(6)).map(x=>ZEICHEN[x%32]).join('');
+const neuId=()=>Array.from(zufall(6)).map(x=>x.toString(16).padStart(2,'0')).join('');
+const enc=new TextEncoder(),dec=new TextDecoder();
+const kannOnline=()=>typeof WebSocket!=='undefined'&&typeof crypto!=='undefined'&&!!crypto.subtle;
+
+/* winziger MQTT-Client (3.1.1, QoS 0) */
+function Mqtt(url,thema,onmsg,onstate){let ws=null,puf=new Uint8Array(0),ping=0,tot=false,warte=1500,neu=0;const self={an:false};
+  const len=n=>{const o=[];do{let b=n%128;n=Math.floor(n/128);if(n)b|=128;o.push(b);}while(n);return o;};const str=s=>{const b=enc.encode(s);return[b.length>>8,b.length&255,...b];};
+  const paket=(art,k,d)=>{const l=k.length+(d?d.length:0),h=[art,...len(l),...k],o=new Uint8Array(h.length+(d?d.length:0));o.set(h);if(d)o.set(d,h.length);return o;};
+  const raus=b=>{try{if(ws&&ws.readyState===1){ws.send(b);return true;}}catch(e){}return false;};
+  function auf(){if(tot)return;try{ws=new WebSocket(url,'mqtt');}catch(e){return spaeter();}ws.binaryType='arraybuffer';
+    ws.onopen=()=>{raus(paket(0x10,[...str('MQTT'),4,2,0,40,...str('wet'+neuId())]));};
+    ws.onmessage=e=>{const n=new Uint8Array(e.data),z=new Uint8Array(puf.length+n.length);z.set(puf);z.set(n,puf.length);puf=z;lies();};
+    ws.onclose=()=>{zu();spaeter();};ws.onerror=()=>{};}
+  function zu(){clearInterval(ping);if(self.an){self.an=false;onstate();}puf=new Uint8Array(0);}
+  function spaeter(){if(tot)return;clearTimeout(neu);neu=setTimeout(auf,warte);warte=Math.min(20000,warte*1.7);}
+  function lies(){while(puf.length>1){let l=0,m=1,i=1,b;do{if(i>=puf.length)return;b=puf[i++];l+=(b&127)*m;m*=128;}while(b&128);if(puf.length<i+l)return;const art=puf[0]>>4,k=puf.slice(i,i+l);puf=puf.slice(i+l);
+      if(art===2){if(k[1]===0)raus(paket(0x82,[0,1,...str(thema),0]));else ws.close();}else if(art===9){warte=1500;self.an=true;clearInterval(ping);ping=setInterval(()=>raus(new Uint8Array([0xC0,0])),25000);onstate();}else if(art===3){const t=(k[0]<<8)|k[1];onmsg(k.slice(2+t));}}}
+  self.sende=(t,d)=>raus(paket(0x30,str(t),d));self.ende=()=>{tot=true;clearTimeout(neu);zu();try{ws.close();}catch(e){}};
+  self.wecken=()=>{if(!self.an&&!tot&&(!ws||ws.readyState>1)){warte=1500;clearTimeout(neu);auf();}};auf();return self;}
+
+/* Alle Relais gleichzeitig, verschlüsselt mit dem Raumcode (doppelte Nachrichten sind unschädlich) */
+async function Weg(code,ich,onmsg,onstate){
+  const h=async t=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(t+code)));
+  const k=await crypto.subtle.importKey('raw',await h('wet1|'),'AES-GCM',false,['encrypt','decrypt']);
+  const basis='wet1/'+Array.from((await h('wet1t|')).slice(0,12)).map(x=>x.toString(16).padStart(2,'0')).join('');
+  const L=RELAIS().map(u=>Mqtt(u,basis+'/'+ich,async b=>{let o;try{o=JSON.parse(dec.decode(new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},k,b.slice(12)))));}catch(e){return;}onmsg(o);},onstate));
+  let kette=Promise.resolve();
+  return{an:()=>L.some(x=>x.an),ende:()=>L.forEach(x=>x.ende()),wecken:()=>L.forEach(x=>x.wecken()),
+    sende:(an,o)=>{kette=kette.then(async()=>{const iv=zufall(12),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,enc.encode(JSON.stringify(o)))),d=new Uint8Array(12+c.length);d.set(iv);d.set(c,12);for(const x of L)if(x.an)x.sende(basis+'/'+an,d);}).catch(()=>{});}};
+}
+
+/* ---------- Gastgeber ---------- */
+WE.Gastgeber=function(o){ /* o: raum(), link(code), meldung(), merke(code|null) */
+  let code=null,weg=null,uhr=null,q=0,lauf=0;const sid=neuId(),gaeste=new Map();
+  const sende=(tok,g)=>{if(weg)weg.sende(tok,{t:'s',g:sid,q:++q,ack:g.nr,sid:g.sid,v:o.raum().sicht({rolle:'handy',token:tok})});};
+  function rein(m){
+    if(!m||typeof m.von!=='string'||!/^[a-z0-9]{6,40}$/i.test(m.von))return;const tok=m.von;
+    let g=gaeste.get(tok);if(!g){if(gaeste.size>=24)return;g={sid:'',nr:0,last:0};gaeste.set(tok,g);}
+    if(g.sid!==m.sid){g.sid=String(m.sid);g.nr=0;}g.last=Date.now();o.raum().handy(tok,true);
+    if(m.t==='tun'){if(m.nr>g.nr&&m.msg){g.nr=m.nr;try{o.raum().nachricht({rolle:'handy',token:tok},m.msg);}catch(e){console.error(e);}}sende(tok,g);}
+    else if(m.t==='stamm'){const d=o.raum().stamm();d.archiv=d.archiv.slice(0,15);weg.sende(tok,{t:'st',d});}
+    else sende(tok,g);
+  }
+  this.start=async function(c){
+    if(code||!kannOnline())return;const meins=++lauf;code=c||neuCode();o.merke(code);o.meldung();
+    const w=await Weg(code,'g',rein,()=>o.meldung());if(meins!==lauf){w.ende();return;}weg=w;
+    uhr=setInterval(()=>{const t=Date.now();for(const[tok,g]of gaeste){if(t-g.last>25000){o.raum().handy(tok,false);if(t-g.last>600000)gaeste.delete(tok);}else sende(tok,g);}},6000);
+    if(uhr.unref)uhr.unref();o.meldung();
+  };
+  this.stop=function(behalten){lauf++;if(weg){for(const tok of gaeste.keys())weg.sende(tok,{t:'ende'});const w=weg;setTimeout(()=>w.ende(),600);}
+    clearInterval(uhr);for(const tok of gaeste.keys())o.raum().handy(tok,false);gaeste.clear();weg=null;code=null;if(!behalten)o.merke(null);o.meldung();};
+  this.verteile=()=>{const t=Date.now();for(const[tok,g]of gaeste)if(t-g.last<25000)sende(tok,g);};
+  this.wecken=()=>{if(weg)weg.wecken();};
+  this.info=()=>({kann:kannOnline(),an:!!code,code,link:code?o.link(code):null,verbunden:!!weg&&weg.an()});
+};
+
+/* ---------- Gast ---------- */
+WE.Gast=function(o){ /* o: code, token, sicht(v), status(text|null) */
+  const sid=neuId(),schlange=[];let weg=null,nr=0,offen=null,host='',hq=0,gehoert=0,stammWarte=[];
+  const sende=x=>{if(weg)weg.sende('g',Object.assign({von:o.token,sid},x));};
+  function weiter(){if(!offen&&schlange.length){offen={nr:++nr,msg:schlange.shift(),t:Date.now()};sende({t:'tun',nr:offen.nr,msg:offen.msg});}}
+  function rein(m){
+    if(!m)return;
+    if(m.t==='ende'){o.status('Der Gastgeber hat das Online-Spiel beendet.');return;}
+    gehoert=Date.now();
+    if(m.t==='st'){const l=stammWarte;stammWarte=[];l.forEach(f=>f(m.d));return;}
+    if(m.t!=='s')return;
+    if(m.g===host&&m.q<=hq)return;host=m.g;hq=m.q;
+    if(offen&&m.sid===sid&&m.ack>=offen.nr){offen=null;weiter();}
+    o.status(null);o.sicht(m.v);
+  }
+  Weg(o.code,o.token,rein,()=>{if(weg&&weg.an())sende({t:'hallo'});}).then(w=>{weg=w;if(w.an())sende({t:'hallo'});});
+  let tick=0;
+  setInterval(()=>{const t=Date.now();tick++;
+    if(offen&&t-offen.t>2500){offen.t=t;sende({t:'tun',nr:offen.nr,msg:offen.msg});}
+    if(tick%6===0||!gehoert&&tick%2===0){sende({t:'ping'});if(stammWarte.length)sende({t:'stamm'});}
+    if(gehoert&&t-gehoert>20000)o.status('Keine Verbindung zum Gastgeber. Ist seine Seite noch offen?');
+    else if(!gehoert&&tick>12)o.status('Kein Spiel mit diesem Code gefunden. Der Gastgeber muss seine Seite offen haben.');
+  },1000);
+  this.tun=msg=>{schlange.push(msg);weiter();};
+  this.stamm=()=>new Promise(f=>{stammWarte.push(f);sende({t:'stamm'});});
+  this.wecken=()=>{if(weg){weg.wecken();sende({t:'ping'});}};
+};
+if(typeof module!=='undefined')module.exports=WE;
+})();
+
 /* Oberfläche für Fernseher/PC, Tablet, Handy und Webfassung */
 (function(){
 const WE=globalThis.WE,R=WE.Regeln,W=WE.Wertung,E=WE.esc,Y=WE.Symbole,P=WE.Seiten,btn=P.btn,K=WE.KARTEN.welt;
-const TV=window.ROLLE!=='handy',LOKAL=!!window.LOKAL,$=s=>document.querySelector(s);
+const TV=window.ROLLE!=='handy',LOKAL=!!window.LOKAL,GAST=window.GAST||null,$=s=>document.querySelector(s);
 const merke=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){return null;}};
 let token=merke('we_token');if(!token){token=Math.random().toString(36).slice(2)+Date.now().toString(36);merke('we_token',token);}
 const code=new URLSearchParams(location.search).get('code')||merke('we_code')||'';
@@ -1329,8 +1477,23 @@ const karte=new WE.Karte($('#karte'),{tipp:tippeLand,zeig:i=>{schwebeLand=i;zeig
 /* ---------- Verbindung ---------- */
 if(LOKAL){
   const sp={lese:k=>{try{return JSON.parse(merke('we_'+k));}catch(e){return null;}},schreibe:(k,v)=>{merke('we_'+k,v==null?null:JSON.stringify(v));}};
-  let warte=false;const raum=new WE.Raum({speicher:sp,archiv:100,geaendert(){if(warte)return;warte=true;setTimeout(()=>{warte=false;empfange(raum.sicht({rolle:'tv'}));},0);}});
-  sende=m=>{raum.nachricht({rolle:'tv'},m);};holeStamm=()=>Promise.resolve(raum.stamm());setTimeout(()=>empfange(raum.sicht({rolle:'tv'})),0);addEventListener('pagehide',()=>raum.ende());
+  let warte=false,raum=null,geber=null,wach=null;
+  const geaendert=()=>{if(warte)return;warte=true;setTimeout(()=>{warte=false;empfange(raum.sicht({rolle:'tv'}));geber.verteile();},0);};
+  const wachHalten=()=>{if(geber.info().an&&!wach&&navigator.wakeLock&&document.visibilityState==='visible')navigator.wakeLock.request('screen').then(w=>{wach=w;w.addEventListener('release',()=>{wach=null;});}).catch(()=>{});};
+  geber=new WE.Gastgeber({raum:()=>raum,merke:c=>merke('we_raum',c),meldung:geaendert,
+    link:c=>(location.protocol.startsWith('http')?location.origin+location.pathname:WE.WEBSEITE)+'?raum='+c});
+  raum=new WE.Raum({speicher:sp,archiv:100,online:geber,geaendert});
+  sende=m=>{raum.nachricht({rolle:'tv'},m);wachHalten();};holeStamm=()=>Promise.resolve(raum.stamm());setTimeout(()=>{empfange(raum.sicht({rolle:'tv'}));if(merke('we_raum'))geber.start(merke('we_raum'));},0);addEventListener('pagehide',()=>raum.ende());
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){geber.wecken();wachHalten();}});
+}else if(GAST){ /* Gast eines Online-Spiels */
+  let beigetreten=false;const hinweis=t=>`<div class="karte schmal"><h1>Online mitspielen</h1><p>${E(t)}</p></div>`;
+  $('#nav').hidden=true;$('#inhalt').innerHTML=hinweis('Verbinde mit dem Gastgeber …');
+  const gast=new WE.Gast({code:GAST,token,
+    status:t=>{if(!t){verbunden=true;return;}if(verbunden){verbunden=false;blase(t,'warn');if(S)zeichne();}if(!S)$('#inhalt').innerHTML=hinweis(t);},
+    sicht:v=>{verbunden=true;if(v.ich)beigetreten=true;else if(beigetreten&&merke('we_name')){beigetreten=false;gast.tun({a:'join',name:merke('we_name')});}
+      if(!S||JSON.stringify(v)!==JSON.stringify(S))empfange(v);}});
+  sende=m=>gast.tun(m);holeStamm=()=>gast.stamm();
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')gast.wecken();});
 }else{
   const rolle=TV?'tv':'handy';
   const verbinde=()=>{const es=new EventSource('/strom?'+new URLSearchParams({rolle,token,code}));
@@ -1457,14 +1620,19 @@ function verschieben(){if(wahl.von==null||wahl.nach==null)return;const a={t:'sch
 /* ---------- Kopf und Navigation ---------- */
 const NAV=()=>[['','',[['home','Homepage']]],['Informationen','',[['kurz','In aller Kürze'],['faq','FAQ'],['anleitung','Spielanleitung'],['highscore','Highscore'],['versionen','Versionen']]],
   ['Spielbereich','',(TV?[['markt','Marktplatz'],['uebersicht','Übersicht']]:[]).concat([['turniere','Turniere'],['archiv','Spiele Archiv']])],['Userbereich','',[['profile','Profile'],['einstellungen','Einstellungen']]]];
-const navHtml=()=>(S.spiel?btn('seite','▶ Zum laufenden Spiel',{s:'spiel'},'haupt breit'):'')+NAV().map(([t,,l])=>`${t?`<h4>${t}</h4>`:''}${l.filter(([k])=>TV||k!=='home').map(([k,n])=>btn('seite',n,{s:k},seite===k||(k==='highscore'&&P.reiter.includes(seite))?'an':'')).join('')}`).join('');
+const navHtml=()=>(TV&&S.exe?btn('beenden','⏻ Spiel beenden',{},'breit'):'')+(S.spiel?btn('seite','▶ Zum laufenden Spiel',{s:'spiel'},'haupt breit'):'')+NAV().map(([t,,l])=>`${t?`<h4>${t}</h4>`:''}${l.filter(([k])=>TV||k!=='home').map(([k,n])=>btn('seite',n,{s:k},seite===k||(k==='highscore'&&P.reiter.includes(seite))?'an':'')).join('')}`).join('');
 function kopf(){
   const x=S.spiel,z=seite==='spiel'&&x?`<div class="kopfinfo"><b>Spiel ${x.nr}</b>${x.turnier?` · ${E(x.turnier.name)} (${x.turnier.spiel}/${x.turnier.von})`:''}<br>Runde ${x.g.runde} · ${E(R.optText('typ',x.g.opts.typ))}</div>`:'';
   return`<button class="logoknopf" data-a="seite" data-s="${TV?'home':x?'spiel':'warten'}">${LOGO}</button>${z}<div class="uhrzeit"><span id="uhrzeit"></span><small>Version ${WE.VERSION}</small></div>${btn('menue','☰<span> Menü</span>',{},'menueknopf')}`;
 }
 
 /* ---------- Startseite ---------- */
-function qrBlock(kompakt){if(LOKAL||!TV)return'';const u=S.urls[0];if(!u)return'<div class="karte"><p>Kein Netzwerk gefunden. Handys können gerade nicht mitspielen.</p></div>';const kurz=u.replace('http://','');
+function handyListe(){return S.handys&&S.handys.length?`<div class="zeile">${S.handys.map(h=>`<span class="marke">${h.online?'🟢':'⚪'} ${E(h.name)} ${btn('handyWeg','✕',{t:h.token},'mini')}</span>`).join('')}</div>`:'';}
+function onlineBlock(kompakt){const o=S.online;if(!TV||!o||!o.kann)return'';
+  if(!o.an)return`<div class="karte${kompakt?' kompakt':''}"><h2>Online mit Kumpels</h2><p>Von verschiedenen Orten spielen. Du bist der Gastgeber und lässt diese Seite offen.</p><div class="knoepfe">${btn('onlineAn','🌐 Online-Spiel öffnen',{},'haupt')}</div></div>`;
+  return`<div class="karte qr${kompakt?' kompakt':''}">${qr.svg(o.link)}<div><h2>Online mitspielen</h2><p>${o.verbunden?'Link schicken oder QR-Code scannen lassen:':'Verbinde mit dem Relais …'}</p><div class="adresse">${E(o.code)}</div><p class="leise" style="word-break:break-all">${E(o.link)}</p><div class="zeile">${btn('linkKopieren','📋 Link kopieren',{},'haupt')}${btn('onlineAus','Online beenden',{},'klein')}</div>${LOKAL?handyListe():''}</div></div>`;}
+function qrBlock(kompakt){return lanBlock(kompakt)+onlineBlock(kompakt);}
+function lanBlock(kompakt){if(LOKAL||!TV)return'';const u=S.urls[0];if(!u)return'<div class="karte"><p>Kein Netzwerk gefunden. Handys können gerade nicht mitspielen.</p></div>';const kurz=u.replace('http://','');
   return`<div class="karte qr${kompakt?' kompakt':''}">${qr.svg(u)}<div><h2>Mit dem Handy mitspielen</h2><p>QR-Code scannen oder im Browser eingeben:</p><div class="adresse">${E(kurz)}</div><p class="leise">Handy und PC müssen im selben WLAN sein. Tablet als Tafel: ${E(kurz.replace('/handy','/tv'))}${S.code?` · Code <b>${E(S.code)}</b>`:''}</p>${S.handys.length?`<div class="zeile">${S.handys.map(h=>`<span class="marke">${h.online?'🟢':'⚪'} ${E(h.name)} ${btn('handyWeg','✕',{t:h.token},'mini')}</span>`).join('')}</div>`:''}</div></div>`;}
 function seiteHome(){
   const n=S.laufend.length;
@@ -1476,7 +1644,7 @@ const pillen=(a,werte,ist,daten)=>`<div class="pillen">${werte.map(([v,t])=>btn(
 const auswahl=(a,werte,ist,daten)=>`<select data-a="${a}"${Object.entries(daten||{}).map(([k,v])=>` data-${k}="${E(v)}"`).join('')}>${werte.map(([v,t])=>`<option value="${E(v)}"${String(v)===String(ist)?' selected':''}>${E(t)}</option>`).join('')}</select>`;
 const STUFEN=[[1,'Leicht'],[2,'Mittel'],[3,'Schwer'],[4,'Meister']];
 function seiteMarkt(){
-  const M=S.markt,n=M.sitze.length,team=M.opts.typ==='team',typen=[['tv',LOKAL?'🙂 Mensch':'🖥 Hier']].concat(LOKAL?[]:[['phone','📱 Handy']],[['ai','🤖 Computer']]);
+  const M=S.markt,n=M.sitze.length,team=M.opts.typ==='team',typen=[['tv',LOKAL?'🙂 Mensch':'🖥 Hier']].concat(LOKAL&&!(S.online&&S.online.an)?[]:[['phone','📱 Handy']],[['ai','🤖 Computer']]);
   const sitze=M.sitze.map((s,i)=>`${team&&i%2===0?`<h3>Team ${i/2+1}</h3>`:''}<div class="sitz"><b>${i+1}</b>${pillen('sitzTyp',typen,s.typ,{i})}${s.typ==='ai'?auswahl('sitzStufe',STUFEN,s.level,{i}):s.typ==='tv'?`<input data-a="sitzName" data-i="${i}" value="${E(s.name)}" maxlength="16" aria-label="Name">`:S.handys&&S.handys.length?auswahl('sitzHandy',[['','Handy wählen …']].concat(S.handys.map(h=>[h.token,h.name])),s.token||'',{i}):'<em>wartet auf ein Handy …</em>'}</div>`).join('');
   const opt=R.OPTIONEN.map(o=>`<h3>${E(o.name)}</h3>${pillen('opt',o.werte,M.opts[o.k],{k:o.k})}<p class="leise">${E((o.werte.find(w=>w[0]===M.opts[o.k])||[])[2]||'')}</p>`).join('');
   return`<h1>Marktplatz</h1><p class="mitte">Hier legst du ein neues Spiel oder ein Turnier an.</p>${qrBlock(1)}<div class="zwei"><div class="karte"><h2>Spieler</h2><h3>Anzahl Spieler</h3>${pillen('anzahl',[[3,'3'],[4,'4'],[5,'5'],[6,'6']],n)}${sitze}
@@ -1499,7 +1667,7 @@ function seiteEinst(){
 }
 function seiteWarten(){
   if(!S.ich)return`<div class="karte schmal"><h1>Mitspielen</h1><p>Wie heißt du?</p><div class="zeile"><input id="name" maxlength="16" placeholder="Dein Name" value="${E(merke('we_name')||'')}" autocomplete="nickname">${btn('join','Los geht’s',{},'haupt')}</div></div>`;
-  return`<div class="karte schmal"><h1>Hallo ${E(S.ich.name)}!</h1><p>${S.fremd?'Gerade läuft ein Spiel ohne dich. Am Fernseher kannst du unter „Plätze“ eine Farbe bekommen.':S.ich.platz>=0?`Du hast Platz ${S.ich.platz+1}. Am Fernseher geht es gleich los.`:'Alle Plätze sind besetzt. Am Fernseher kannst du auf dem Marktplatz einen bekommen.'}</p><div class="knoepfe">${btn('umbenennen','Anderer Name')}${btn('seite','📖 Spielanleitung',{s:'anleitung'})}${btn('seite','🏆 Highscore',{s:'highscore'})}${btn('seite','🎨 Design',{s:'einstellungen'})}</div></div>`;
+  return`<div class="karte schmal"><h1>Hallo ${E(S.ich.name)}!</h1><p>${S.fremd?`Gerade läuft ein Spiel ohne dich. ${GAST?'Der Gastgeber kann dir':'Am Fernseher kannst du dir'} unter „Plätze“ eine Farbe geben.`:S.ich.platz>=0?`Du hast Platz ${S.ich.platz+1}. Es geht gleich los.`:'Alle Plätze sind besetzt. Auf dem Marktplatz kann ein Platz frei gemacht werden.'}</p><div class="knoepfe">${btn('umbenennen','Anderer Name')}${btn('seite','📖 Spielanleitung',{s:'anleitung'})}${btn('seite','🏆 Highscore',{s:'highscore'})}${btn('seite','🎨 Design',{s:'einstellungen'})}</div></div>`;
 }
 
 /* ---------- Spielseite: Leiste ---------- */
@@ -1575,7 +1743,7 @@ function fensterHtml(){
   if(f==='menue')h=`<div class="navfenster">${navHtml()}</div>`;
   if(f==='anleitung')h=P.anleitung();
   if(f==='verlauf'&&x){let r=0;h='<h1>Verlauf</h1><div class="verlauf">'+x.g.log.slice().reverse().map(e=>{const k=e.r!==r?`<h3>Runde ${r=e.r}</h3>`:'';return k+`<div>${logText(e)}</div>`;}).join('')+'</div>';}
-  if(f==='plaetze'&&x)h=`<h1>Plätze</h1><p>Eine Farbe an Mensch, Handy oder Computer übergeben. Das Spiel läuft weiter.</p>${x.sitze.map((s,i)=>x.g.sp[i].raus?'':`<div class="sitz">${Y.pferdIcon(i)}<b>${E(s.name)}</b>${pillen('platzTyp',[['tv',LOKAL?'Mensch':'🖥 Hier']].concat(LOKAL?[]:[['phone','📱 Handy']],[['ai','🤖 Computer']]),s.typ,{i})}${s.typ==='ai'?auswahl('platzStufe',STUFEN,s.level,{i}):s.typ==='phone'?auswahl('platzHandy',[['','Handy wählen …']].concat(S.handys.map(q=>[q.token,q.name])),'',{i}):`<input data-a="platzName" data-i="${i}" value="${E(s.name)}" maxlength="16">`}</div>`).join('')}`;
+  if(f==='plaetze'&&x)h=`<h1>Plätze</h1><p>Eine Farbe an Mensch, Handy oder Computer übergeben. Das Spiel läuft weiter.</p>${x.sitze.map((s,i)=>x.g.sp[i].raus?'':`<div class="sitz">${Y.pferdIcon(i)}<b>${E(s.name)}</b>${pillen('platzTyp',[['tv',LOKAL?'Mensch':'🖥 Hier']].concat(LOKAL&&!(S.online&&S.online.an)?[]:[['phone','📱 Handy']],[['ai','🤖 Computer']]),s.typ,{i})}${s.typ==='ai'?auswahl('platzStufe',STUFEN,s.level,{i}):s.typ==='phone'?auswahl('platzHandy',[['','Handy wählen …']].concat(S.handys.map(q=>[q.token,q.name])),'',{i}):`<input data-a="platzName" data-i="${i}" value="${E(s.name)}" maxlength="16">`}</div>`).join('')}`;
   if(f==='schluss'){const a=ST.archiv.find(a=>a.nr===fenster.nr);if(a)h=`<h1>Schlusskarte von Spiel ${a.nr}</h1><div id="schlusskarte"></div><p class="mitte">🏆 <b>${a.sieger.map(i=>E(a.leute[i].n)).join(' & ')}</b> · ${P.grund({opts:a.opts,grund:a.grund,aufgabe:a.aufgaben[a.grund.p]},a.leute.map(l=>l.n))}</p><table class="werte">${a.leute.map((l,i)=>`<tr><td>${Y.pferdIcon(i)}${E(l.n)}</td><td>${E(R.aufgabeText({opts:a.opts},a.aufgaben[i]))}</td></tr>`).join('')}</table>`;}
   return`<div class="abdeckung" data-a="zu"></div><div class="dialog" role="dialog"><div class="dialoginhalt">${h}</div>${btn('zu','Schließen',{},'haupt breit')}</div>`;
 }
@@ -1628,6 +1796,9 @@ function klick(d){
     case'oeffne':sende({a:'oeffne',id:d.id});return;case'loesche':if(confirm('Spiel '+d.nr+' wirklich löschen?'))sende({a:'loesche',id:d.id});return;
     case'schliesse':sende({a:'schliesse'});geheZu('home');break;
     case'nochmal':sende({a:'nochmal'});return;case'zumMarkt':sende({a:'schliesse'});geheZu('markt');break;
+    case'beenden':if(confirm('Das ganze Spiel schließen? Die Spielstände sind gespeichert.')){sende({a:'beenden'});setTimeout(()=>{document.body.innerHTML='<p style="font:24px sans-serif;text-align:center;margin-top:30vh">Spiel beendet. Du kannst das Fenster schließen.</p>';},300);}return;
+    case'onlineAn':sende({a:'onlineAn'});return;case'onlineAus':if(confirm('Online-Spiel beenden? Die anderen werden getrennt.'))sende({a:'onlineAus'});return;
+    case'linkKopieren':{const l=S.online.link;(navigator.clipboard?navigator.clipboard.writeText(l):Promise.reject()).then(()=>blase('Link kopiert')).catch(()=>prompt('Link zum Kopieren',l));return;}
     case'handyWeg':sende({a:'handyWeg',token:d.t});return;
     /* Einstellungen */
     case'einst':einst(d.k,d.bool?d.v==='true':d.zahl?+d.v:d.v);return;
