@@ -145,7 +145,9 @@ WE.HISTORIE=[
     'Weltmeisterschaft: 12 bis 48 Teilnehmer, Gruppen zu 4, 6 oder 8, bis 18 Spiele je Gruppe, auf Wunsch je Runde andere Regeln wie 2006',
     'WM-Vergleich: Siege, weniger Züge, eroberte Länder, Truppen',
     'Neu im Menü: Takto WM, Historie (letzte 50 Spiele mit allen Zügen) und Mitspieler (Namen zusammenlegen und trennen)',
-    'Zahl in den Medaillen größer und schwarz'
+    'Zahl in den Medaillen größer und schwarz',
+    'Webseite: Menüpunkt „Zur Spieleübersicht“ mit Rückfrage, wenn das Spiel von dort geöffnet wurde',
+    'Webseite: Beim Öffnen mit unterbrochenen Spielen stehen „Spiel fortsetzen“, „Zum Hauptmenü“ und „Zur Spieleübersicht“ zur Wahl'
   ]},
   {v:'0.2',datum:'27.12.2026',punkte:[
     'Online mit Freunden von verschiedenen Orten: Einer ist Gastgeber, die anderen kommen per Link oder QR-Code dazu (ohne eigenen Server)',
@@ -1713,10 +1715,17 @@ WE.Gast=function(o){ /* o: code, token, sicht(v), status(text|null) */
 if(typeof module!=='undefined')module.exports=WE;
 })();
 
+/* Spieleübersicht (nur online): Rückweg, wenn das Spiel von dort geöffnet wurde (?von=uebersicht) */
+(function(){
+  let an=/[?&]von=uebersicht(&|$)/.test(location.search);
+  try{if(an)sessionStorage.setItem('von_uebersicht','1');an=an||sessionStorage.getItem('von_uebersicht')==='1';}catch(e){}
+  window.UEBERSICHT={an:an,zurueck:function(){location.replace('/Spieleuebersicht_Online/');}};
+})();
+
 /* Oberfläche für Fernseher/PC, Tablet, Handy und Webfassung */
 (function(){
 const WE=globalThis.WE,R=WE.Regeln,W=WE.Wertung,E=WE.esc,Y=WE.Symbole,P=WE.Seiten,btn=P.btn;let K=WE.KARTEN.welt,karteId='welt';
-const TV=window.ROLLE!=='handy',LOKAL=!!window.LOKAL,GAST=window.GAST||null,$=s=>document.querySelector(s);
+const TV=window.ROLLE!=='handy',LOKAL=!!window.LOKAL,GAST=window.GAST||null,UE=window.UEBERSICHT&&window.UEBERSICHT.an?window.UEBERSICHT:null,$=s=>document.querySelector(s);
 const merke=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){return null;}};
 let token=merke('we_token');if(!token){token=Math.random().toString(36).slice(2)+Date.now().toString(36);merke('we_token',token);}
 const code=new URLSearchParams(location.search).get('code')||merke('we_code')||'';
@@ -1770,6 +1779,7 @@ function empfange(s){
   if(neu){seite='spiel';wahl={};letzterKampf=null;kampfWurf=null;geheimAuf=-1;siegZu=null;evNr=evNr===null||alt===null?x.evNr:evNr;karte.halt();karte.welt();if(x.g.sieger)siegZu=x.id;}
   if(!x&&war&&seite==='spiel')seite=TV?'home':'warten';
   if(!alt&&!x&&!TV)seite='warten';
+  if(!alt&&LOKAL&&!x&&S.laufend.length)fenster={f:'weiter'};   /* Webfassung: unterbrochene Spiele gleich zur Wahl stellen */
   if(s.stammNr!==stNr){stNr=s.stammNr;holeStamm().then(d=>{ST=d;zeichne();}).catch(()=>{});}
   if(x){
     uhrEnde=x.uhrRest?Date.now()+x.uhrRest:0;
@@ -1883,7 +1893,7 @@ function verschieben(){if(wahl.von==null||wahl.nach==null)return;const a={t:'sch
 /* ---------- Kopf und Navigation ---------- */
 const NAV=()=>[['','',[['home','Homepage']]],['Informationen','',[['kurz','In aller Kürze'],['faq','FAQ'],['anleitung','Spielanleitung'],['highscore','Highscore'],['versionen','Versionen']]],
   ['Spielbereich','',(TV?[['markt','Hauptmenü'],['uebersicht','Übersicht']]:[]).concat([['turniere','Turniere'],['taktowm','Takto WM'],['historie','Historie'],['archiv','Spiele Archiv']])],['Userbereich','',[['mitspieler','Mitspieler'],['profile','Profile'],['einstellungen','Einstellungen']]]];
-const navHtml=()=>(TV&&S.exe?btn('beenden','⏻ Spiel beenden',{},'breit'):'')+(S.spiel?btn('seite','▶ Zum laufenden Spiel',{s:'spiel'},'haupt breit'):'')+NAV().map(([t,,l])=>`${t?`<h4>${t}</h4>`:''}${l.filter(([k])=>TV||k!=='home').map(([k,n])=>btn('seite',n,{s:k},seite===k||(k==='highscore'&&P.reiter.includes(seite))?'an':'')).join('')}`).join('');
+const navHtml=()=>(TV&&S.exe?btn('beenden','⏻ Spiel beenden',{},'breit'):'')+(S.spiel?btn('seite','▶ Zum laufenden Spiel',{s:'spiel'},'haupt breit'):'')+NAV().map(([t,,l])=>`${t?`<h4>${t}</h4>`:''}${l.filter(([k])=>TV||k!=='home').map(([k,n])=>btn('seite',n,{s:k},seite===k||(k==='highscore'&&P.reiter.includes(seite))?'an':'')).join('')}`).join('')+(UE?`<h4>Spiele</h4>${btn('uebersicht','Zur Spieleübersicht')}`:'');
 /* Auszeichnungen aller Spieler in der Kopfzeile; die eigenen Sorten nur, wenn man sie sehen darf */
 function kopfAusz(){
   const x=S.spiel,g=x.g,b=blick();
@@ -2011,6 +2021,7 @@ function zeichneSpiel(){
 function fensterHtml(){
   if(!fenster)return'';const f=fenster.f,x=S.spiel;let h='';
   if(f==='menue')h=`<div class="navfenster">${navHtml()}</div>`;
+  if(f==='weiter'){const l=S.laufend;return`<div class="abdeckung"></div><div class="dialog" role="dialog"><div class="dialoginhalt"><h1>${l.length===1?'Unterbrochenes Spiel':l.length+' unterbrochene Spiele'}</h1></div>${l.length===1?btn('weiterEins','▶ Spiel fortsetzen',{id:l[0].id},'haupt breit gross'):btn('seite','▶ Spiel fortsetzen (auswählen)',{s:'uebersicht'},'haupt breit gross')}${btn('seite','Zum Hauptmenü',{s:'markt'},'breit gross')}${UE?btn('uebersichtJa','Zur Spieleübersicht',{},'breit gross'):''}</div>`;}
   if(f==='anleitung')h=P.anleitung();
   if(f==='verlauf'&&x){let r=0;h='<h1>Verlauf</h1><div class="verlauf">'+x.g.log.slice().reverse().map(e=>{const k=e.r!==r?`<h3>Runde ${r=e.r}</h3>`:'';return k+`<div>${logText(e)}</div>`;}).join('')+'</div>';}
   if(f==='plaetze'&&x)h=`<h1>Plätze</h1><p>Eine Farbe an Mensch, Handy oder Computer übergeben. Das Spiel läuft weiter.</p>${x.sitze.map((s,i)=>x.g.sp[i].raus?'':`<div class="sitz">${Y.pferdIcon(i)}<b>${E(s.name)}</b>${pillen('platzTyp',[['tv',LOKAL?'Mensch':'🖥 Hier']].concat(LOKAL&&!(S.online&&S.online.an)?[]:[['phone','📱 Handy']],[['ai','🤖 Computer']]),s.typ,{i})}${s.typ==='ai'?auswahl('platzStufe',STUFEN,s.level,{i}):s.typ==='phone'?auswahl('platzHandy',[['','Handy wählen …']].concat(S.handys.map(q=>[q.token,handyName(q)])),'',{i}):`<input data-a="platzName" data-i="${i}" value="${E(s.name)}" maxlength="16">`}</div>`).join('')}`;
@@ -2052,6 +2063,9 @@ function klick(d){
     case'join':{const n=$('#name').value.trim();if(!n)return;merke('we_name',n);document.activeElement.blur();sende({a:'join',name:n});return;}
     case'umbenennen':{const n=prompt('Dein Name',S.ich.name);if(n&&n.trim()){merke('we_name',n.trim());sende({a:'join',name:n.trim()});}return;}
     case'seite':geheZu(d.s);break;
+    case'weiterEins':fenster=null;sende({a:'oeffne',id:d.id});break;
+    case'uebersicht':if((S.spiel&&!S.spiel.g.sieger||S.online&&S.online.an)&&!confirm('Spiel wirklich verlassen? Es ist gespeichert.'+(S.online&&S.online.an?' Für deine Mitspieler ist es so lange unterbrochen.':'')))return;UE.zurueck();return;
+    case'uebersichtJa':UE.zurueck();return;
     case'menue':fenster=fenster&&fenster.f==='menue'?null:{f:'menue'};break;
     case'fenster':fenster={f:d.f};break;case'zu':fenster=null;break;
     case'vk':fenster={f:'vk',n:d.n};break;
