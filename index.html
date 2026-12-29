@@ -133,9 +133,20 @@ svg.weltkarte text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif}
 (function(){
 const WE=globalThis.WE||(globalThis.WE={});
 WE.NAME='Slayer Cheffes Welteroberung';
-WE.VERSION='0.2';
+WE.VERSION='0.3';
 WE.WEBSEITE='https://slayercheffe.github.io/Taktoonline/';
 WE.HISTORIE=[
+  {v:'0.3',datum:'29.12.2026',punkte:[
+    'Neue Regel (voreingestellt): Wer beim Angriff die Aufgabe eines Mitspielers erfüllt, spielt seine Angriffe zu Ende; mit erfüllter eigener Aufgabe gewinnt er selbst. Umschaltbar auf die alte Regel',
+    'Computerzüge beschleunigen: bleibt an, bis man es ausschaltet; Züge von Menschen laufen normal',
+    '„Marktplatz“ heißt jetzt „Hauptmenü“',
+    'Computer mit eigenen Namen, manche etwas stärker oder schwächer',
+    'Starke Computer spielen bei geheimen Aufgaben manchmal verdeckt',
+    'Weltmeisterschaft: 12 bis 48 Teilnehmer, Gruppen zu 4, 6 oder 8, bis 18 Spiele je Gruppe, auf Wunsch je Runde andere Regeln wie 2006',
+    'WM-Vergleich: Siege, weniger Züge, eroberte Länder, Truppen',
+    'Neu im Menü: Takto WM, Historie (letzte 50 Spiele mit allen Zügen) und Mitspieler (Namen zusammenlegen und trennen)',
+    'Zahl in den Medaillen größer und schwarz'
+  ]},
   {v:'0.2',datum:'27.12.2026',punkte:[
     'Online mit Freunden von verschiedenen Orten: Einer ist Gastgeber, die anderen kommen per Link oder QR-Code dazu (ohne eigenen Server)',
     'Windows: Welteroberung.exe startet das Spiel mit Edge im Vollbild ohne Favoritenleiste',
@@ -273,6 +284,7 @@ R.OPTIONEN=[
     ['ohneerben','ohne Erben','Wie „normal“, aber man bekommt keine Auszeichnungen eines besiegten Gegners.'],
     ['max12','Max 12','Wie „normal“, aber der Tausch steigt höchstens bis 12 Truppen.'],
     ['fix','Fixwert','3 Nadeln = 6, 3 Orden = 8, 3 Flaggen = 10, je eine = 4 Truppen.']]},
+  {k:'fremd',name:'Aufgabe eines Mitspielers erfüllt',def:'welle',werte:[['welle','Angriffe zu Ende','Du darfst deine Angriffe zu Ende spielen. Erfüllst du dabei auch deine eigene Aufgabe, gewinnst du, sonst der Mitspieler.'],['sofort','Sofort Schluss','Das Spiel endet sofort, der Mitspieler gewinnt.']]},
   {k:'namen',name:'Namen sichtbar',def:true,werte:[[true,'ja','Die Namen stehen von Anfang an dabei.'],[false,'nein','Erst am Ende sieht man, wer welche Farbe hatte.']]}];
 R.optionen=()=>{const o={karte:'welt'};for(const x of R.OPTIONEN)o[x.k]=x.def;return o;};
 R.optText=(k,v)=>{const o=R.OPTIONEN.find(x=>x.k===k),w=o&&o.werte.find(x=>x[0]===v);return w?w[1]:'';};
@@ -353,7 +365,7 @@ R.neu=function(opts,n,rnd){
 };
 
 /* ---------- Ablauf ---------- */
-const notiz=(g,e)=>{g.log.push(Object.assign({r:g.runde,p:g.dran},e));if(g.log.length>600)g.log.splice(0,g.log.length-600);};
+const notiz=(g,e)=>{g.log.push(Object.assign({r:g.runde,p:g.dran},e));if(g.log.length>1000)g.log.splice(0,g.log.length-1000);};
 function beginneZug(g){
   const p=g.sp[g.dran];g.erobert=0;g.geschoben=0;g.mitten=false;g.nach=null;g.getan=false;
   g.neu=R.nachschub(g,g.dran);g.rest=g.neu.summe;p.erst=0;p.zuege++;
@@ -372,9 +384,20 @@ function naechster(g,ev){
 function pruefe(g,ev){
   if(g.sieger)return true;
   let wer=-1,art='';
-  for(let x=0;x<g.n&&wer<0;x++){const i=(g.dran+x)%g.n;if(!g.sp[i].raus&&R.erfuellt(g,i)){wer=i;art=x?'fremd':'aufgabe';}}
+  for(let x=0;x<g.n&&wer<0;x++){const i=(g.dran+x)%g.n;if(!g.sp[i].raus&&R.erfuellt(g,i)){
+    /* Aufgabe eines anderen: nach der neuen Regel erst die Angriffe zu Ende spielen lassen */
+    if(x&&g.opts.fremd==='welle'){if(g.offen==null){g.offen=i;ev.push({t:'offen'});}continue;}
+    wer=i;art=x?'fremd':'aufgabe';}}
   if(wer<0){const da=g.sp.map((p,i)=>p.raus?-1:i).filter(i=>i>=0);if(da.every(i=>R.freund(g,da[0],i))){wer=da[0];art='letzter';}}
   if(wer<0)return false;
+  return gewinnt(g,ev,wer,art);
+}
+/* Angriffe vorbei: Hat der Spieler am Zug seine Aufgabe nicht auch erfüllt, gewinnt der Mitspieler */
+function abschluss(g,ev){
+  if(g.sieger||g.offen==null)return!!g.sieger;
+  return R.erfuellt(g,g.dran)?gewinnt(g,ev,g.dran,'aufgabe'):gewinnt(g,ev,g.offen,'fremd');
+}
+function gewinnt(g,ev,wer,art){
   g.sieger=team(g)?[wer,g.sp[wer].partner].sort():[wer];g.grund={art,p:wer,durch:g.dran};g.phase='ende';g.rest=0;g.nach=null;
   ev.push({t:'sieg',p:g.sieger,art});notiz(g,{a:'sieg',s:g.sieger,art});return true;
 }
@@ -449,20 +472,20 @@ R.tue=function(g,a,rnd){
       weiterAngriff(g);break;}
     case'angriffEnde':{
       if(g.phase!=='angriff')return F('Gerade nicht möglich');
-      auszeichnen(g,rnd,ev);g.phase='schieben';break;}
+      if(abschluss(g,ev))break;auszeichnen(g,rnd,ev);g.phase='schieben';break;}
     case'schieben':{
       if(g.phase!=='schieben'||!mein(a.von)||!R.schiebeZiele(g,a.von).includes(a.nach)||!ganz(a.zahl,1,g.land[a.von][1]-1))return F('Diese Verschiebung ist nicht erlaubt');
       g.land[a.von][1]-=a.zahl;g.land[a.nach][1]+=a.zahl;g.geschoben++;ev.push({t:'marsch',p:i,von:a.von,nach:a.nach,n:a.zahl});notiz(g,{a:'schieben',von:a.von,nach:a.nach,n:a.zahl});break;}
     case'zugEnde':{
       if(!['angriff','schieben'].includes(g.phase))return F('Verteile zuerst alle neuen Truppen');
-      auszeichnen(g,rnd,ev);naechster(g,ev);break;}
+      if(abschluss(g,ev))break;auszeichnen(g,rnd,ev);naechster(g,ev);break;}
     case'uebergehen':{ /* Zuguhr abgelaufen: Wer noch nichts getan hat, wird übergangen und bekommt keine Truppen */
       if(!g.getan){p.zuege--;notiz(g,{a:'uebergangen'});ev.push({t:'uebergangen',p:i});naechster(g,ev);break;}
       const l=R.besitz(g,i);
       while(g.phase==='tausch'&&R.mussTauschen(g))R.tue(g,{t:'tauschen',satz:R.saetze(p.ausz)[0]},rnd);
       while(g.rest>0){g.land[l[Math.floor(rnd()*l.length)]][1]++;g.rest--;}
-      notiz(g,{a:'zeit'});ev.push({t:'zeit',p:i});g.nach=null;auszeichnen(g,rnd,ev);
-      if(!pruefe(g,ev))naechster(g,ev);
+      notiz(g,{a:'zeit'});ev.push({t:'zeit',p:i});g.nach=null;
+      if(!pruefe(g,ev)&&!abschluss(g,ev)){auszeichnen(g,rnd,ev);if(!pruefe(g,ev))naechster(g,ev);}
       break;}
     default:return F('Unbekannte Aktion');
   }
@@ -472,7 +495,7 @@ R.tue=function(g,a,rnd){
 
 /* Was ein Spieler sehen darf: eigene Aufgabe und eigene Auszeichnungen, von anderen nur die Anzahl. Nach dem Ende alles. */
 R.sicht=function(g,wer){
-  const s=JSON.parse(JSON.stringify(g));
+  const s=JSON.parse(JSON.stringify(g));s.log=s.log.slice(-600);if(!g.sieger&&g.offen!=null)s.offen=true;   /* wessen Aufgabe erfüllt ist, bleibt geheim */
   s.sp.forEach((p,i)=>{p.az=p.ausz[0]+p.ausz[1]+p.ausz[2];if(!g.sieger&&!wer.includes(i)){p.ausz=null;if(!['welt','team','haupt'].includes(p.aufgabe.art))p.aufgabe=null;}});
   return s;
 };
@@ -789,9 +812,33 @@ function hauptstadt(g,X,rnd){
   for(const x of l){const fr=T.nb[x].filter(z=>X.o[z]!==X.i).length,ei=T.nb[x].length-fr,w=ei*2-fr*1.3-zu[T.k[x]]*.8+rnd();if(w>bw){bw=w;b=x;}}
   return{t:'hauptstadt',land:b};
 }
-/* Nächste Aktion für den Spieler, der dran ist */
-C.aktion=function(g,stufe,rnd){
+/* Computer mit Namen: Stufe 1–4; „f“ = Anteil der Entscheidungen, die eine Stufe schwächer ausfallen */
+const namen=(stufe,f,liste)=>liste.split(',').map(name=>({name,level:stufe,f}));
+C.NAMEN=[].concat(
+  namen(4,0,'Hans-Wurst,Graf Zahlenstein,Käpt’n Krawall,Oma Kriegsbeil,Professor Pfiffig,General Gurke'),
+  namen(3,0,'Baron Würfelglück,Tante Taktik,Sir Schlaumeier,Major Mettwurst,Frau Feldherrin,Kalle Kanone,Doktor Dauerfeuer,Lotti Listig'),
+  namen(2,0,'Bodo Bollwerk,Erna Eroberer,Fiete Flanke,Gustav Grenze,Heidi Haudrauf,Ingo Igel,Jupp Jubel,Klara Klinge,Ludger Lanze,Mimi Marsch,Norbert Nachschub,Olga Orden,Paul Panzerknopf,Quirin Quartier,Rosi Reiter,Sigi Säbel,Theo Trommel,Ulli Umweg,Vera Vorhut,Willi Wachturm'),
+  namen(2,.35,'Anton Ahnungslos,Berta Bummel,Dieter Döskopp,Emil Eile,Frieda Fehlwurf,Hugo Hasenfuß,Kurt Kuddelmuddel,Moni Mittagsschlaf,Nico Nebel,Paula Pechvogel'),
+  namen(1,0,'Schorsch Schnarchnase,Lieschen Langsam,Opa Offline,Rekrut Rudi,Tollpatsch Tim,Zita Zauder'));
+C.name=n=>C.NAMEN.find(x=>x.name===n);
+/* Schwer/Meister verschleiern bei geheimen Aufgaben manchmal ihr Ziel: In etwa jeder dritten Runde verfolgen sie
+   eine andere Kontinent-Aufgabe mit, solange die eigene noch weit weg ist. */
+function tarnung(g,X,rnd){
+  const i=g.dran;if(X.stufe<3||g.offen!=null||!['geheim','ohnefarbe','nurfarbe'].includes(g.opts.typ)||!g.sp[i].aufgabe)return;
+  const a=X.a;if((g.runde*7+i*5+g.land.length+(a.k?a.k.join('').charCodeAt(0):a.zahl||a.f||0))%3)return;
+  const Z=zaehle(X,X.o),B2=(()=>{B.kt.fill(0);B.kT.fill(0);B.tr.fill(0);B.eins.fill(0);for(let l=0;l<X.T.N;l++){const q=X.o[l],k=X.T.k[l],x=X.t[l];B.kt[k*X.n+q]+=x;B.kT[k]+=x;B.tr[q]+=x;if(x===1)B.eins[q]++;}bedarf(X,Z,X.o,X.t,i,a);return B;})();
+  const frei=B2.tr[i]-Z.c[i]+Math.max(3,Math.floor(Z.c[i]/3));
+  if(frei>(B2.nt+B2.nc)*.7)return;   /* nah genug am Sieg: offen zugreifen */
+  const andere=((WE.KARTEN[g.opts.karte]||{}).aufgaben||R.topf('ohnefarbe',g.n,g.opts.karte)).filter(b=>b.art==='kont'&&!b.frei&&JSON.stringify(b.k)!==JSON.stringify(a.k)&&(!a.k||b.k.some(k=>a.k.includes(k))));
+  if(!andere.length)return;
+  X.a=andere[(i+Math.floor(g.runde/3))%andere.length];X.kz=X.T.gr.map((_,k)=>X.a.k.includes(X.T.kid[k]));if(X.ziel>=0)X.ziel=-1;
+}
+/* Nächste Aktion für den Spieler, der dran ist. „tarn“ = false schaltet die Verschleierung ab (Tipp-Knopf) */
+C.aktion=function(g,stufe,rnd,tarn){
   const X=lagebild(g,stufe===1&&g.runde>40?2:stufe);   /* sehr lange Partien: Leicht spielt zielstrebiger, damit sie enden */
+  if(tarn!==false)tarnung(g,X,rnd);
+  /* Ein Mitspieler hat seine Aufgabe erfüllt: nur noch die eigene versuchen, solange es überhaupt eine Chance gibt */
+  if(g.offen!=null&&g.phase==='angriff'){const b=besterAngriff(X,X.o,X.t,X.erobert>0,.05,null);return b?{t:'angriff',von:b.v,nach:b.z,zahl:X.t[b.v]-1}:{t:'angriffEnde'};}
   switch(g.phase){
     case'hauptstadt':return hauptstadt(g,X,rnd);
     case'tausch':return tauschen(g,X,rnd);
@@ -811,7 +858,7 @@ if(typeof module!=='undefined')module.exports=WE;
 const WE=typeof module!=='undefined'?require('./computer.js'):globalThis.WE;
 if(typeof module!=='undefined')require('./version.js');
 const R=WE.Regeln,C=WE.Computer;
-const EINST={design:'takto',ton:true,laut:.6,anim:true,tempo:2,farbig:false,chance:false,monatMin:30,computerListe:false};
+const EINST={design:'takto',ton:true,laut:.6,anim:true,tempo:2,farbig:false,chance:false,monatMin:30,computerListe:false,schnell:false};
 const TEMPO=[3,1.8,1,.45,.12];
 const UNDO=['hauptstadt','tauschen','behalten','setzen','nachholen','schieben'];
 const jetzt=()=>new Date().toISOString();
@@ -826,12 +873,35 @@ const W=WE.Wertung={
   grad:n=>W.GRADE.findIndex(x=>n>=x[0]),
   index:(p,s)=>s?Math.floor(p*1000/s):0,   /* Takto schneidet ab: 2448 Punkte, 946 Spiele = 2587 */
   aktuell:p=>p.letzte.reduce((a,b)=>a+b,0)*50,
-  /* WM mit Gruppenphase: 4 Punkte je Sieg; bei Gleichstand weniger Züge für die eigenen Siege */
-  gruppe(t,gr){
-    const z=gr.leute.map(i=>({i:[i],name:t.leute[i].name,sp:0,s:0,z:0,p:0}));
-    for(const e of gr.spiele){const s=gr.plan[e.g];for(const i of s){const x=z.find(y=>y.i[0]===i);x.sp++;if(e.sieger===i){x.s++;x.z+=e.zuege;x.p+=4;}}}
-    return z.sort((a,b)=>b.p-a.p||a.z-b.z);   /* sonst entscheidet das Los: Reihenfolge der Auslosung */
+  /* Zugprotokoll für die Historie knapp speichern */
+  FELDER:['a','r','p','l','n','von','nach','g','vl','gl','ok','m','s','art'],
+  packe:log=>log.map(e=>{const a=W.FELDER.map(k=>e[k]===undefined?null:e[k]);while(a.length&&a[a.length-1]===null)a.pop();return a;}),
+  entpacke:l=>l.map(a=>{const e={};a.forEach((v,i)=>{if(v!==null)e[W.FELDER[i]]=v;});return e;}),
+  /* Zusammengelegte Namen als ein Profil (die einzelnen Profile bleiben gespeichert und lassen sich wieder trennen) */
+  vereint(profile,alias){
+    const haupt=n=>Object.prototype.hasOwnProperty.call(alias,n)&&profile[alias[n]]?alias[n]:n,gruppen={},r={};
+    for(const n of Object.keys(profile))(gruppen[haupt(n)]||(gruppen[haupt(n)]=[])).push(n);
+    for(const[h,namen]of Object.entries(gruppen)){
+      const l=namen.map(n=>profile[n]).sort((a,b)=>(a.zuletzt||'')<(b.zuletzt||'')?-1:1),p=JSON.parse(JSON.stringify(profile[h]));
+      const gegen={};for(const q of l)for(const[k,x]of Object.entries(q.gegen)){const z=haupt(k);if(z===h)continue;const y=gegen[z]||(gegen[z]=[0,0]);y[0]+=x[0];y[1]+=x[1];}p.gegen=gegen;
+      if(l.length>1){
+        for(const k of['spiele','punkte','siege','laender','besiegt','verloren','raus'])p[k]=l.reduce((a,q)=>a+(q[k]||0),0);
+        for(const k of['monate','typ']){const s={};for(const q of l)for(const[m,x]of Object.entries(q[k])){const y=s[m]||(s[m]=[0,0]);y[0]+=x[0];y[1]+=x[1];}p[k]=s;}
+        p.medaillen=[0,1,2].map(i=>l.reduce((a,q)=>a+q.medaillen[i],0));p.titel=[].concat(...l.map(q=>q.titel));p.letzte=[].concat(...l.map(q=>q.letzte)).slice(-20);
+        p.seit=l.map(q=>q.seit).sort()[0];p.zuletzt=l[l.length-1].zuletzt;p.weitere=namen.filter(n=>n!==h);
+      }
+      r[h]=p;
+    }
+    return r;
   },
+  /* WM mit Gruppenphase: 4 Punkte je Sieg; bei Gleichstand weniger Züge für die eigenen Siege, dann eroberte Länder, dann Truppen */
+  gruppe(t,gr){
+    const z=gr.leute.map(i=>({i:[i],name:t.leute[i].name,sp:0,s:0,z:0,l:0,t:0,p:0}));
+    for(const e of gr.spiele){const s=gr.plan[e.g];for(const i of s){const x=z.find(y=>y.i[0]===i);x.sp++;x.l+=(e.laender||{})[i]||0;x.t+=(e.truppen||{})[i]||0;if(e.sieger===i){x.s++;x.z+=e.zuege;x.p+=4;}}}
+    return z.sort((a,b)=>b.p-a.p||a.z-b.z||b.l-a.l||b.t-a.t);   /* sonst: Reihenfolge der Auslosung */
+  },
+  /* Regeln der WM 2006: Runde 1–3, Achtel-, Viertel-, Halbfinale, Finale */
+  WM2006:[['welt',1,'unbegrenzt','normal'],['ohnefarbe',2,'einmal','ohneerben'],['welt',3,'grenze','max12'],['ohnefarbe',1,'einmal','fix'],['haupt',3,'ende','ohneerben'],['ohnefarbe',2,'grenze','max12'],['welt',3,'ende','fix']],
   /* FAQ 11: Siege, dann weniger Runden (nur gewonnene Spiele), dann mehr Länder, dann mehr Truppen */
   tabelle(t){
     const m=t.leute.map((l,i)=>({i:[i],name:l.name,s:0,r:0,l:0,t:0}));
@@ -843,9 +913,9 @@ const W=WE.Wertung={
 
 function Raum(env){
   const sp=env.speicher,lies=(k,d)=>{const v=sp.lese(k);return v==null?d:v;};
-  const S={spiel:null,handys:[],ev:[],evNr:0,undo:[],tipp:null,uhrBis:0,schnell:false,meldung:'',stammNr:1,neu:[]};
+  const S={histWahl:{},spiel:null,handys:[],ev:[],evNr:0,undo:[],tipp:null,uhrBis:0,meldung:'',stammNr:1,neu:[]};
   let einst=Object.assign({},EINST,lies('einstellungen',{})),profile=lies('profile',{}),rekorde=lies('rekorde',{}),titel=lies('titel',[]),archiv=lies('archiv',[]),
-    turniere=lies('turniere',[]),laufend=lies('laufend',[]),zaehler=lies('zaehler',{spiel:0,turnier:0});
+    turniere=lies('turniere',[]),historie=lies('historie',[]),alias=lies('alias',{}),laufend=lies('laufend',[]),zaehler=lies('zaehler',{spiel:0,turnier:0});
   let timer=null,gen=0;
   const zufall=env.zufall||Math.random;
   const neuSitz=(typ,name,level,token)=>({typ,name:name||'',level:level||2,token:token||null});
@@ -856,7 +926,10 @@ function Raum(env){
   const stamm=(k,v)=>{sp.schreibe(k,v);S.stammNr++;};
 
   /* ---------- Namen ---------- */
-  const sitzName=(s,i)=>s.typ==='phone'?((handy(s.token)||{}).name||s.name||'Handy'):s.typ==='ai'?'Computer '+(i+1):s.name||'Spieler '+(i+1);
+  const sitzName=(s,i)=>s.typ==='phone'?((handy(s.token)||{}).name||s.name||'Handy'):s.typ==='ai'?'Computer '+(s.comp||i+1):s.name||'Spieler '+(i+1);
+  /* Computern einen Namen ihrer Stufe geben */
+  function taufe(s,belegt){const l=C.NAMEN.filter(x=>x.level===s.level&&!belegt.includes(x.name));if(!l.length)return;s.comp=l[Math.floor(zufall()*l.length)].name;belegt.push(s.comp);}
+  const spielstufe=s=>{const x=C.name(s.comp);return x&&x.level===s.level&&x.f&&zufall()<x.f?s.level-1:s.level;};
   function eindeutig(l){const da={};return l.map(n=>{let x=n,k=2;while(da[x.toLowerCase()])x=n+' '+k++;da[x.toLowerCase()]=1;return x;});}
 
   /* ---------- Ablauf ---------- */
@@ -869,7 +942,7 @@ function Raum(env){
     sp.schreibe('laufend',laufend);}
   /* Wie lange der nächste Computerzug wartet: erst die laufende Anzeige zu Ende zeigen */
   function pause(phase,ev){
-    if(env.schnell||S.schnell)return S.schnell&&!env.schnell?15:0;
+    if(env.schnell||einst.schnell)return env.schnell?0:15;
     const f=TEMPO[einst.tempo]||1,w=ev.find(e=>e.t==='angriff');
     let ms={hauptstadt:900,tausch:800,setzen:700,angriff:650,nachholen:300,schieben:600}[phase]||600;
     if(w&&einst.anim)ms+=Math.min(2200,240*w.w.length)+(w.sieg?350:0);
@@ -880,7 +953,7 @@ function Raum(env){
     stoppe();const x=S.spiel;if(!x||x.g.sieger){S.uhrBis=0;return;}
     const g=x.g,s=x.sitze[g.dran],mein=gen;
     if(s.typ==='ai'){S.uhrBis=0;
-      timer=setTimeout(()=>{if(mein!==gen)return;const st=S.schnell?Math.min(2,s.level):s.level;let a=C.aktion(g,st,zufall);if(!tue(a))tue({t:'uebergehen'});},pause(g.phase,letzteEv));return;}
+      timer=setTimeout(()=>{if(mein!==gen)return;let a=C.aktion(g,spielstufe(s),zufall);if(!tue(a))tue({t:'uebergehen'});},pause(g.phase,letzteEv));return;}
     if(x.uhr>0){
       if(S.uhrZug!==x.id+':'+g.runde+':'+g.dran){S.uhrZug=x.id+':'+g.runde+':'+g.dran;S.uhrBis=Date.now()+x.uhr*1000;}
       timer=setTimeout(()=>{if(mein===gen)tue({t:'uebergehen'});},Math.max(0,S.uhrBis-Date.now()));
@@ -910,7 +983,7 @@ function Raum(env){
 
   /* ---------- Spielende: Punkte, Profil, Archiv, Turnier ---------- */
   const profil=(name,ai)=>{if(VERBOTEN.includes(name))name='Spieler';return profile[name]||(profile[name]={ai:!!ai,spiele:0,punkte:0,siege:0,letzte:[],monate:{},typ:{},gegen:{},medaillen:[0,0,0],titel:[],seit:jetzt(),zuletzt:null,laender:0,besiegt:0,verloren:0,raus:0});};
-  const schluessel=s=>s.typ==='ai'?'Computer ('+C.STUFEN[s.level]+')':s.name;
+  const schluessel=s=>s.typ==='ai'?(s.comp?'Computer '+s.comp:'Computer ('+C.STUFEN[s.level]+')'):s.name;
   function ende(x){
     if(x.gewertet)return;x.gewertet=true;stoppe();const g=x.g,n=g.n,pkt=n/g.sieger.length,monat=jetzt().slice(0,7);
     x.sitze.forEach((s,i)=>{
@@ -924,6 +997,12 @@ function Raum(env){
       if(s.typ!=='ai'&&W.grad(p.spiele)!==v)S.neu.push(s.name+' ist jetzt '+W.GRADE[W.grad(p.spiele)][1]);
     });
     stamm('profile',profile);
+    /* Historie: die letzten 50 Spiele mit Menschen, mit allen Zügen */
+    if(x.mensch||x.sitze.some(s=>s.typ!=='ai')){
+      sp.schreibe('hist_'+x.id,W.packe(g.log));
+      historie.unshift({id:x.id,nr:x.nr,start:x.start,ende:jetzt(),opts:g.opts,leute:x.sitze.map(s=>({n:s.name,ai:s.typ==='ai'?s.level:0})),sieger:g.sieger,grund:g.grund,aufgaben:g.sp.map(p=>p.aufgabe),runden:g.runde});
+      historie.splice(50).forEach(h=>sp.schreibe('hist_'+h.id,null));stamm('historie',historie);
+    }
     archiv.unshift({nr:x.nr,start:x.start,ende:jetzt(),opts:g.opts,leute:x.sitze.map(s=>({n:s.name,ai:s.typ==='ai'?s.level:0})),sieger:g.sieger,grund:g.grund,runden:g.runde,land:g.land,aufgaben:g.sp.map(p=>p.aufgabe),turnier:x.turnier||null});
     archiv=archiv.slice(0,env.archiv||300);stamm('archiv',archiv);
     if(x.turnier)turnierErgebnis(x);
@@ -934,17 +1013,35 @@ function Raum(env){
   /* Ausgewogene Spielpläne: je 4 der 6 (Zahl = die zwei, die aussetzen) */
   const PLAN={3:['01','23','45'],6:['01','23','45','02','14','35'],15:[]};
   for(let a=0;a<6;a++)for(let b=a+1;b<6;b++)PLAN[15].push(''+a+b);
-  const neueGruppen=(t,leute)=>{const m=R.mische(leute.slice(),zufall),r=[];for(let i=0;i<m.length;i+=6){const l=m.slice(i,i+6);
-    r.push({leute:l,plan:PLAN[t.jeGruppe].map(aus=>l.filter((_,k)=>!aus.includes(String(k)))),spiele:[]});}return r;};
+  /* Spielplan je Gruppe: immer 4 Spieler. Bei 6er-Gruppen feste ausgewogene Pläne, sonst setzt immer aus, wer am meisten gespielt hat */
+  function spielplan(l,je){
+    if(l.length===6){const p=PLAN[je]||(je===9?PLAN[6].concat(PLAN[3]):je===18?PLAN[15].concat(PLAN[3]):null);if(p)return p.map(aus=>l.filter((_,k)=>!aus.includes(String(k))));}
+    const n=l.length,hat=l.map(()=>0),paar=l.map(()=>l.map(()=>0)),plan=[];
+    for(let g=0;g<je;g++){const s=[];while(s.length<4){let best=-1,bw=1e9;for(let i=0;i<n;i++){if(s.includes(i))continue;const w=hat[i]*100+s.reduce((a,k)=>a+paar[i][k],0);if(w<bw){bw=w;best=i;}}s.push(best);}
+      s.forEach(i=>{hat[i]++;s.forEach(k=>{if(k!==i)paar[i][k]++;});});plan.push(s.sort((a,b)=>a-b).map(k=>l[k]));}
+    return plan;
+  }
+  /* In wie viele Gruppen eine Runde geteilt wird (mindestens 4 je Gruppe) */
+  const gruppenZahl=(n,groesse)=>{let k=Math.ceil(n/groesse);while(k>1&&Math.floor(n/k)<4)k--;return k;};
+  function rundenZahl(n,groesse){let r=1,k;while((k=gruppenZahl(n,groesse))>1){let w=0;for(let i=0;i<k;i++)w+=Math.floor((Math.floor(n/k)+(i<n%k?1:0))/2);n=w;r++;}return r;}
+  const neueGruppen=(t,leute)=>{const m=R.mische(leute.slice(),zufall),k=gruppenZahl(m.length,t.groesse||6),r=Array.from({length:k},()=>[]);m.forEach((x,i)=>r[i%k].push(x));
+    return r.map(l=>({leute:l,weiter:Math.floor(l.length/2),plan:spielplan(l,t.jeGruppe),spiele:[]}));};
+  /* Regeln der Runde: entweder immer dieselben oder wie bei der WM 2006 (bei weniger Runden zählt man vom Finale zurück) */
+  const rundenOpts=(t,r)=>{const o=kopie(t.opts);if(!t.wie2006)return o;const i=Math.max(0,Math.min(6,7-t.rundenGesamt+r));
+    const[typ,start,schieben,bonus]=W.WM2006[i];return Object.assign(o,{typ,start,schieben,bonus,namen:true});};
   const offeneSpiele=(t,mensch)=>{const r=[];t.runden[t.runden.length-1].forEach((gr,gi)=>gr.plan.forEach((s,i)=>{
     if(!gr.spiele.some(e=>e.g===i)&&s.some(k=>t.leute[k].typ!=='ai')===mensch)r.push({gr,gi,g:i,s});}));return r;};
-  function wmEintrag(t,o,sieger,g){o.gr.spiele.push({g:o.g,sieger,zuege:g.sp[g.sieger[0]].zuege,runden:g.runde,d:jetzt()});}
+  function wmEintrag(t,o,sieger,g,wer){const laender={},truppen={};wer.forEach((l,i)=>{laender[l]=g.sp[i].ein;truppen[l]=R.truppen(g,i);});
+    o.gr.spiele.push({g:o.g,sieger,zuege:g.sp[g.sieger[0]].zuege,runden:g.runde,laender,truppen,d:jetzt()});}
   /* Ein Spiel nur unter Computern sofort ausrechnen */
   function simuliere(t,o){
-    const n=o.s.length,folge=R.mische(o.s.slice(),zufall),g=R.neu(t.opts,n,zufall);
-    let z=0;while(!g.sieger&&z++<6000){const a=C.aktion(g,Math.min(2,t.leute[folge[g.dran]].level),zufall);if(R.tue(g,a,zufall).fehler)R.tue(g,{t:'uebergehen'},zufall);}
+    const n=o.s.length,folge=R.mische(o.s.slice(),zufall),g=R.neu(rundenOpts(t,t.runden.length-1),n,zufall);
+    /* beim reinen Rechnen kürzer vorausschauen, sonst dauert eine große WM zu lange */
+    const alt={mal3:C.P.mal3,mal4:C.P.mal4};C.P.mal3=6;C.P.mal4=10;
+    let z=0;while(!g.sieger&&z++<6000){const a=C.aktion(g,spielstufe(t.leute[folge[g.dran]]),zufall);if(R.tue(g,a,zufall).fehler)R.tue(g,{t:'uebergehen'},zufall);}
+    Object.assign(C.P,alt);
     if(!g.sieger){let b=0;for(let i=1;i<n;i++)if(R.anzahl(g,i)>R.anzahl(g,b))b=i;g.sieger=[b];}
-    wmEintrag(t,o,folge[g.sieger[0]],g);
+    wmEintrag(t,o,folge[g.sieger[0]],g,folge);
   }
   let wmTimer=null;
   /* Rechnet Computerspiele in Häppchen weiter und setzt neue Runden an */
@@ -958,17 +1055,17 @@ function Raum(env){
   function wmStarte(){if(env.schnell)wmWeiter();else if(!wmTimer)wmTimer=setTimeout(wmWeiter,30);}
   function naechsteRunde(t){
     const gruppen=t.runden[t.runden.length-1];
-    if(gruppen.length>1){t.runden.push(neueGruppen(t,[].concat(...gruppen.map(gr=>W.gruppe(t,gr).slice(0,3).map(z=>z.i[0])))));return;}
+    if(gruppen.length>1){t.runden.push(neueGruppen(t,[].concat(...gruppen.map(gr=>W.gruppe(t,gr).slice(0,gr.weiter||3).map(z=>z.i[0])))));return;}
     t.ende=jetzt();const wann=new Date().toLocaleDateString('de-DE',{month:'long',year:'numeric'});
     W.gruppe(t,gruppen[0]).slice(0,2).forEach((z,platz)=>{const l=t.leute[z.i[0]],k=schluessel(l),p=profil(k,l.typ==='ai'),txt=(platz?'Vizemeister ':'Weltmeister ')+wann;
-      p.titel.push({d:jetzt(),t:txt});const wer=l.typ==='ai'?l.name+' ('+C.STUFEN[l.level]+')':k;titel.unshift({d:jetzt(),n:wer,t:txt,art:'wm',von:t.id});S.neu.push(wer+' ist '+txt);});
+      p.titel.push({d:jetzt(),t:txt});const wer=l.typ==='ai'&&!l.comp?l.name+' ('+C.STUFEN[l.level]+')':k;titel.unshift({d:jetzt(),n:wer,t:txt,art:'wm',von:t.id});S.neu.push(wer+' ist '+txt);});
     stamm('titel',titel);stamm('profile',profile);
   }
 
   function turnierErgebnis(x){
     const t=turniere.find(t=>t.id===x.turnier);if(!t)return;const g=x.g;
     if(t.runden){const gr=t.runden[t.runden.length-1][x.wm.gr];if(gr&&x.wm.r===t.runden.length-1&&!gr.spiele.some(e=>e.g===x.wm.g)){
-      wmEintrag(t,{gr,g:x.wm.g},x.sitze[g.sieger[0]].t,g);if(!offeneSpiele(t,true).length&&!offeneSpiele(t,false).length)naechsteRunde(t);
+      wmEintrag(t,{gr,g:x.wm.g},x.sitze[g.sieger[0]].t,g,x.sitze.map(s=>s.t));if(!offeneSpiele(t,true).length&&!offeneSpiele(t,false).length)naechsteRunde(t);
       t.laeuft=null;stamm('turniere',turniere);wmStarte();}
       t.laeuft=null;stamm('turniere',turniere);return;}
     const je=f=>{const r=[];x.sitze.forEach((s,i)=>{r[s.t]=f(i);});return r;};
@@ -987,12 +1084,12 @@ function Raum(env){
     stamm('turniere',turniere);
   }
   function turnierNeu(m){
-    const leute=L.sitze.map((s,i)=>({typ:s.typ,name:sitzName(s,i),level:s.level,token:s.token})),namen=eindeutig(leute.map(l=>l.name));leute.forEach((l,i)=>{l.name=namen[i];});
+    const belegt=[],leute=L.sitze.map((s,i)=>{const q={typ:s.typ,level:s.level,token:s.token};if(s.typ==='ai')taufe(q,belegt);q.name=sitzName(Object.assign({},s,q),i);return q;}),namen=eindeutig(leute.map(l=>l.name));leute.forEach((l,i)=>{l.name=namen[i];});
     const team=L.opts.typ==='team',f=pruefeMarkt();if(f){S.meldung=f;return;}
     if(m.art==='wm'&&!team){
-      const teil=[12,24,48].includes(+m.teil)?+m.teil:12,menschen=leute.filter(l=>l.typ!=='ai'),stufe=(leute.find(l=>l.typ==='ai')||{level:2}).level;
-      const alle=menschen.concat(Array.from({length:teil-menschen.length},(_,i)=>({typ:'ai',name:'Computer '+(i+1),level:stufe,token:null})));
-      const t={id:id(),nr:++zaehler.turnier,name:String(m.name||'').trim().slice(0,40)||'Weltmeisterschaft '+zaehler.turnier,art:'wm',team:false,jeGruppe:PLAN[+m.je]?+m.je:3,opts:kopie(L.opts),uhr:L.uhr,leute:alle,start:jetzt(),ende:null,spiele:[],laeuft:null};
+      const teil=[12,18,24,36,48].includes(+m.teil)?+m.teil:12,menschen=leute.filter(l=>l.typ!=='ai'),groesse=[4,6,8].includes(+m.gr)?+m.gr:6;
+      const alle=menschen.concat(R.mische(C.NAMEN.slice(),zufall).slice(0,teil-menschen.length).map(x=>({typ:'ai',name:'Computer '+x.name,comp:x.name,level:x.level,token:null})));
+      const t={id:id(),nr:++zaehler.turnier,name:String(m.name||'').trim().slice(0,40)||'Weltmeisterschaft '+zaehler.turnier,art:'wm',team:false,jeGruppe:[3,6,9,15,18].includes(+m.je)?+m.je:3,groesse,wie2006:!!m.wie2006,rundenGesamt:rundenZahl(teil,groesse),opts:kopie(L.opts),uhr:L.uhr,leute:alle,start:jetzt(),ende:null,spiele:[],laeuft:null};
       t.runden=[neueGruppen(t,alle.map((_,i)=>i))];sp.schreibe('zaehler',zaehler);turniere.unshift(t);stamm('turniere',turniere);wmStarte();return;
     }
     const t={id:id(),nr:++zaehler.turnier,name:String(m.name||'').trim().slice(0,40)||(m.art==='wm'?'Weltmeisterschaft':'Turnier')+' '+zaehler.turnier,art:m.art==='wm'?'wm':'turnier',team,anzahl:[1,3,6,9,12,18].includes(+m.anzahl)?+m.anzahl:18,opts:kopie(L.opts),uhr:L.uhr,leute,start:jetzt(),ende:null,spiele:[],laeuft:null};
@@ -1002,8 +1099,8 @@ function Raum(env){
     const t=turniere.find(t=>t.id===tid);if(!t||t.ende)return;
     if(t.laeuft&&laufend.some(l=>l.id===t.laeuft)){oeffne(t.laeuft);return;}
     const o=t.runden&&offeneSpiele(t,true)[0];if(t.runden&&!o)return;
-    const sitze=(o?o.s:t.leute.map((_,i)=>i)).map(i=>{const l=t.leute[i],h=l.typ==='phone'&&S.handys.find(h=>h.token===l.token||h.name.toLowerCase()===l.name.toLowerCase());return Object.assign(neuSitz(l.typ,l.name,l.level,h?h.token:l.token),{t:i});});
-    t.laeuft=beginne(sitze,t.opts,'zufall',t.uhr,t.id);
+    const sitze=(o?o.s:t.leute.map((_,i)=>i)).map(i=>{const l=t.leute[i],h=l.typ==='phone'&&S.handys.find(h=>h.token===l.token||h.name.toLowerCase()===l.name.toLowerCase());return Object.assign(neuSitz(l.typ,l.name,l.level,h?h.token:l.token),{t:i},l.comp?{comp:l.comp}:{});});
+    t.laeuft=beginne(sitze,o?rundenOpts(t,t.runden.length-1):t.opts,'zufall',t.uhr,t.id);
     if(o){S.spiel.wm={r:t.runden.length-1,gr:o.gi,g:o.g};sichere();}stamm('turniere',turniere);
   }
 
@@ -1022,17 +1119,18 @@ function Raum(env){
       if(starter!=='zufall'){const k=p.findIndex(q=>q.includes(+starter));p.unshift(p.splice(k,1)[0]);if(p[0][0]!==+starter)p[0].reverse();}
       folge=p.map(q=>q[0]).concat(p.map(q=>q[1]));
     }else if(starter!=='zufall')folge=[+starter].concat(g0.filter(i=>i!==+starter));
-    const s=folge.map(i=>kopie(sitze[i])),namen=eindeutig(folge.map((i,k)=>sitzName(sitze[i],i)));s.forEach((x,i)=>{x.name=namen[i];});
+    const s=folge.map(i=>kopie(sitze[i])),belegt=s.map(x=>x.comp).filter(Boolean);s.forEach(x=>{if(x.typ==='ai'&&!x.comp)taufe(x,belegt);});
+    const namen=eindeutig(folge.map((i,k)=>sitzName(s[k],i)));s.forEach((x,i)=>{x.name=namen[i];});
     zaehler.spiel++;sp.schreibe('zaehler',zaehler);
-    S.spiel={id:id(),nr:zaehler.spiel,start:jetzt(),letzter:jetzt(),sitze:s,g:R.neu(opts,n,zufall),uhr:uhr||0,turnier:turnier||null,gewertet:false};
-    S.undo=[];S.tipp=null;S.schnell=false;S.neu=[];S.uhrZug='';letzteEv=[];melde([{t:'start',p:0},{t:'zug',p:0}]);sichere();plane();return S.spiel.id;
+    S.spiel={id:id(),nr:zaehler.spiel,start:jetzt(),letzter:jetzt(),sitze:s,g:R.neu(opts,n,zufall),uhr:uhr||0,turnier:turnier||null,gewertet:false,mensch:s.some(q=>q.typ!=='ai')};
+    S.undo=[];S.tipp=null;S.neu=[];S.uhrZug='';letzteEv=[];melde([{t:'start',p:0},{t:'zug',p:0}]);sichere();plane();return S.spiel.id;
   }
   function oeffne(i){
     const x=sp.lese('spiel_'+i);if(!x)return;if(S.spiel)sichere();
     x.sitze.forEach(s=>{if(s.typ==='phone'&&!handy(s.token)){const h=S.handys.find(h=>h.name.toLowerCase()===s.name.toLowerCase());if(h)s.token=h.token;}});
-    S.spiel=x;S.undo=[];S.tipp=null;S.schnell=false;S.neu=[];S.uhrZug='';letzteEv=[];melde([{t:'weiter'}]);plane();
+    S.spiel=x;S.undo=[];S.tipp=null;S.neu=[];S.uhrZug='';letzteEv=[];melde([{t:'weiter'}]);plane();
   }
-  function schliesse(){stoppe();if(S.spiel)sichere();S.spiel=null;S.undo=[];S.tipp=null;S.schnell=false;S.uhrBis=0;}
+  function schliesse(){stoppe();if(S.spiel)sichere();S.spiel=null;S.undo=[];S.tipp=null;S.uhrBis=0;}
 
   /* ---------- Nachrichten ---------- */
   this.handy=function(token,online){const h=handy(token);if(h&&h.online!==online){h.online=online;env.geaendert();}};
@@ -1049,8 +1147,12 @@ function Raum(env){
         break;}
       case'zug':if(!darf()||!m.akt)return;if(!tue(m.akt))env.geaendert();return;
       case'zurueck':{if(!darf()||!S.undo.length)return;x.g=JSON.parse(S.undo.pop());S.tipp=null;letzteEv=[];melde([{t:'zurueck',p:x.g.dran}]);sichere();plane();break;}
-      case'tipp':{if(!darf())return;S.tipp={p:x.g.dran,nr:x.g.nr,akt:C.aktion(kopie(x.g),4,zufall)};const a=S.tipp.akt;if(a.t==='angriff')S.tipp.chance=C.chance(a.zahl,x.g.land[a.nach][1]);break;}
+      case'tipp':{if(!darf())return;S.tipp={p:x.g.dran,nr:x.g.nr,akt:C.aktion(kopie(x.g),4,zufall,false)};const a=S.tipp.akt;if(a.t==='angriff')S.tipp.chance=C.chance(a.zahl,x.g.land[a.nach][1]);break;}
       case'einst':{if(!(m.k in EINST)||(!tv&&!['ton','laut'].includes(m.k)))return;einst[m.k]=m.v;sp.schreibe('einstellungen',einst);break;}
+      case'hist':{const k=tv?'tv':c.token;if(m.id&&historie.some(h=>h.id===m.id))S.histWahl[k]=m.id;else delete S.histWahl[k];break;}
+      case'zusammen':{const mensch=n=>Object.prototype.hasOwnProperty.call(profile,n)&&!profile[n].ai,h=n=>Object.prototype.hasOwnProperty.call(alias,n)?alias[n]:n;
+        if(!mensch(m.von)||!mensch(m.zu))return;const a=h(m.von),b=h(m.zu);if(a===b)return;for(const k of Object.keys(alias))if(alias[k]===a)alias[k]=b;alias[a]=b;stamm('alias',alias);break;}
+      case'trennen':{if(!Object.prototype.hasOwnProperty.call(alias,m.n))return;delete alias[m.n];stamm('alias',alias);break;}
       default:{
         if(!tv)return;
         switch(m.a){
@@ -1072,15 +1174,16 @@ function Raum(env){
           case'platz':{ /* während des Spiels: Mensch, Handy oder Computer übernimmt diese Farbe */
             const s=x&&x.sitze[m.i];if(!s||x.g.sieger)return;if(m.typ){s.typ=m.typ;if(m.typ!=='phone')s.token=null;else{const h=S.handys.find(h=>!x.sitze.some(q=>q.token===h.token));s.token=h?h.token:null;}}
             if(m.token){x.sitze.forEach(q=>{if(q.token===m.token)q.token=null;});s.typ='phone';s.token=m.token;}
-            if(m.level)s.level=Math.max(1,Math.min(4,m.level|0));if(m.name)s.name=String(m.name).trim().slice(0,16)||s.name;S.uhrZug='';sichere();plane();break;}
+            if(m.level)s.level=Math.max(1,Math.min(4,m.level|0));if(m.name)s.name=String(m.name).trim().slice(0,16)||s.name;
+            if(s.typ!=='ai')x.mensch=true;if(s.typ==='ai'&&(m.typ||m.level)){delete s.comp;taufe(s,x.sitze.map(q=>q.comp).filter(Boolean));s.name='Computer '+s.comp;}else if(s.typ!=='ai')delete s.comp;S.uhrZug='';sichere();plane();break;}
           case'namen':if(x){x.namenAus=!x.namenAus;sichere();}break;
-          case'schnell':if(!x)return;S.schnell=!!m.v;plane();break;
+          case'schnell':if(!x)return;einst.schnell=!!m.v;sp.schreibe('einstellungen',einst);plane();break;
           case'turnierNeu':turnierNeu(m);break;
           case'turnierSpiel':turnierSpiel(m.id);break;
           case'turnierWeg':turniere=turniere.filter(t=>t.id!==m.id);stamm('turniere',turniere);break;
           case'titelNeu':{const n=String(m.n||'').trim().slice(0,20),t=String(m.t||'').trim().slice(0,60);if(!n||!t||VERBOTEN.includes(n))return;titel.unshift({d:jetzt(),n,t,art:'ehre'});stamm('titel',titel);break;}
           case'titelWeg':titel.splice(m.i|0,1);stamm('titel',titel);break;
-          case'profilWeg':delete profile[m.n];stamm('profile',profile);break;
+          case'profilWeg':for(const n of Object.keys(profile))if(n===m.n||alias[n]===m.n){delete profile[n];delete alias[n];}stamm('profile',profile);stamm('alias',alias);break;
           case'onlineAn':if(env.online)env.online.start();break;
           case'onlineAus':if(env.online)env.online.stop();break;
           case'handyWeg':S.handys=S.handys.filter(h=>h.token!==m.token);L.sitze.forEach((s,i)=>{if(s.token===m.token)L.sitze[i]=neuSitz('ai');});markt();break;
@@ -1092,7 +1195,7 @@ function Raum(env){
   };
 
   /* Selten geänderte Listen: holt die Oberfläche nur, wenn sich stammNr ändert */
-  this.stamm=()=>({profile,rekorde,titel,archiv,turniere:turniere.map(t=>Object.assign({},t,{leute:t.leute.map(l=>({typ:l.typ,name:l.name,level:l.level}))}))});
+  this.stamm=()=>({profile:W.vereint(profile,alias),alias,historie,rekorde,titel,archiv,turniere:turniere.map(t=>Object.assign({},t,{leute:t.leute.map(l=>({typ:l.typ,name:l.name,level:l.level}))}))});
 
   /* ---------- Sicht je Gerät ---------- */
   this.sicht=function(c){
@@ -1102,6 +1205,7 @@ function Raum(env){
       online:tv&&env.online?env.online.info():null,exe:tv&&!!env.exe,
       markt:{opts:L.opts,starter:L.starter,uhr:L.uhr,fehler:pruefeMarkt(),sitze:L.sitze.map((s,i)=>({typ:s.typ,name:s.name,level:s.level,anzeige:sitzName(s,i),token:tv?s.token:undefined}))}};
     if(tv){o.handys=S.handys;o.laufend=laufend;}
+    const hw=S.histWahl[tv?'tv':c.token];if(hw){const l=sp.lese('hist_'+hw);o.hist={id:hw,log:l?W.entpacke(l):[]};}
     if(x){
       const g=x.g,mein=tv?-1:x.sitze.findIndex(s=>s.typ==='phone'&&s.token===c.token);if(!tv&&mein<0){o.fremd=true;return o;}
       const menschen=x.sitze.map((s,i)=>s.typ==='tv'?i:-1).filter(i=>i>=0),sehe=tv?menschen:[mein],s=x.sitze[g.dran];
@@ -1110,7 +1214,7 @@ function Raum(env){
       o.spiel={id:x.id,nr:x.nr,namenAus:!!x.namenAus,start:x.start,letzter:x.letzter,uhr:x.uhr,uhrRest:S.uhrBis?Math.max(0,S.uhrBis-Date.now()):0,g:R.sicht(g,sehe),sehe,mein,
         sitze:x.sitze.map((q,i)=>({typ:q.typ,level:q.level,name:zeigNamen||sehe.includes(i)?q.name:R.FARBEN[i].name,ab:q.typ==='phone'&&!(handy(q.token)||{}).online})),
         darf:!g.sieger&&meins,saetze:meins?R.saetze(p.ausz):[],undo:S.undo.length>0&&meins,
-        tipp:S.tipp&&S.tipp.nr===g.nr&&(tv?x.sitze[S.tipp.p].typ==='tv':S.tipp.p===mein)?S.tipp:null,ev:S.ev,evNr:S.evNr,schnell:S.schnell,neu:S.neu,
+        tipp:S.tipp&&S.tipp.nr===g.nr&&(tv?x.sitze[S.tipp.p].typ==='tv':S.tipp.p===mein)?S.tipp:null,ev:S.ev,evNr:S.evNr,schnell:!!einst.schnell,neu:S.neu,
         turnier:x.turnier?(t=>!t?null:t.runden?{id:t.id,name:t.name,wm:true,weiter:!t.ende&&offeneSpiele(t,true).length>0,ende:!!t.ende,info:x.wm?(x.wm.r===t.runden.length-1&&t.runden[x.wm.r].length===1?'Finale':'Runde '+(x.wm.r+1)+', Gruppe '+(x.wm.gr+1)):''}:{id:t.id,name:t.name,spiel:Math.min(t.anzahl,t.spiele.length+(g.sieger?0:1)),von:t.anzahl,ende:!!t.ende})(turniere.find(t=>t.id===x.turnier)):null};
     }
     return o;
@@ -1295,7 +1399,7 @@ const tabelle=P.tabelle=(kopf,zeilen,cls)=>`<div class="rollen"><table class="${
 /* Gleicher Wert = gleicher Platz, die Zahl steht nur einmal (wie auf den Takto-Seiten) */
 const plaetze=(l,wert)=>{let v=null;return l.map((x,i)=>{const w=wert(x),p=w===v?'':i+1;v=w;return p;});};
 P.grad=n=>{const g=W.GRADE[W.grad(n)];return`<span class="grad">${`<svg class="sternchen" viewBox="-5 -5 10 10">${Y.stern}</svg>`.repeat(g[2])}${g[1]}</span>`;};
-const medaille=P.medaille=(i,n)=>{const f=[['#ffd84a','#b8860b'],['#e4e8ee','#8b939e'],['#e09a5a','#8a4f1d']][i];return`<svg class="medaille" viewBox="0 0 24 30"><path d="M5 0h6l3 9H8zM19 0h-6l-3 9h6z" fill="#e00000" stroke="#000" stroke-width=".7"/><circle cx="12" cy="19" r="9.5" fill="${f[0]}" stroke="${f[1]}" stroke-width="1.6"/><circle cx="12" cy="19" r="6.8" fill="none" stroke="${f[1]}" stroke-width=".8"/><text x="12" y="22.6" text-anchor="middle" font-size="10" font-weight="700" fill="${f[1]}">${n==null?i+1:n}</text></svg>`;};
+const medaille=P.medaille=(i,n)=>{const f=[['#ffd84a','#b8860b'],['#e4e8ee','#8b939e'],['#e09a5a','#8a4f1d']][i];return`<svg class="medaille" viewBox="0 0 24 30"><path d="M5 0h6l3 9H8zM19 0h-6l-3 9h6z" fill="#e00000" stroke="#000" stroke-width=".7"/><circle cx="12" cy="19" r="9.5" fill="${f[0]}" stroke="${f[1]}" stroke-width="1.6"/><circle cx="12" cy="19" r="6.8" fill="none" stroke="${f[1]}" stroke-width=".8"/><text x="12" y="23.8" text-anchor="middle" font-size="13" font-weight="800" fill="#000">${n==null?i+1:n}</text></svg>`;};
 const liste=(ST,ki)=>Object.entries(ST.profile).map(([n,p])=>Object.assign({n},p)).filter(p=>p.spiele&&(ki||!p.ai));
 
 const REKORDE=[['ohneverlust','Angriff (erfolgreichster Angriff ohne Verluste)','Möglichst viele Gegnertruppen in einem Angriff besiegen, ohne selbst eine zu verlieren.'],['erfolg','Angriff (erfolgreichster Angriff)','Größter Unterschied zwischen gegnerischen und eigenen Verlusten. Eigene Verluste höchstens 30.'],['ohneerfolg','Angriff (verlustreichster Angriff ohne Erfolge)','Möglichst viele Truppen verlieren, ohne eine einzige zu besiegen.'],['verlust','Angriff (verlustreichster Angriff)','Größter Unterschied zwischen eigenen und gegnerischen Verlusten. Verluste des Gegners höchstens 30.'],['turnier','Höchster erreichter Punktestand in einem Turnier','Die meisten der 18 Spiele eines Turniers gewinnen, bei Gleichstand in den wenigsten Runden.']];
@@ -1306,7 +1410,7 @@ P.kurz=()=>titel('In aller Kürze')+`<div id="beispielkarte"></div><div class="t
 <p>Freie Plätze übernimmt der Computer in vier Stufen. Es können mehrere Spiele gleichzeitig laufen, jedes lässt sich jederzeit fortsetzen.</p></div>`;
 
 P.anleitung=()=>titel('Spielanleitung')+`<div class="text">
-<h2>Marktplatz</h2><p>Hier legst du ein neues Spiel an und bestimmst die Regeln.</p>
+<h2>Hauptmenü</h2><p>Hier legst du ein neues Spiel an und bestimmst die Regeln.</p>
 <h3>Der Spieltyp</h3><ul>
 <li><b>Geheime Aufgabe:</b> Jeder bekommt per Zufall eine von 14 Aufgaben. Keine wird doppelt vergeben:
 <ol><li>Asien und Südamerika</li><li>Nordamerika und Australien</li><li>Nordamerika und Afrika</li><li>Afrika und Asien</li><li>Europa, Südamerika und ein dritter Kontinent nach Wahl</li><li>Europa, Australien und ein dritter Kontinent nach Wahl</li><li>24 Länder nach Wahl</li><li>18 Länder mit jeweils mindestens 2 Truppen</li><li>bis 14. alle Länder von einer bestimmten Farbe befreien (Schwarz, Weiß, Blau, Rot, Gelb, Grün), nur wenn die Farbe mitspielt</li></ol></li>
@@ -1318,6 +1422,7 @@ P.anleitung=()=>titel('Spielanleitung')+`<div class="text">
 <h3>Truppenverschiebung</h3><ul><li><b>Unbegrenzt:</b> beliebig oft, auch über mehrere eigene Länder</li><li><b>Nur einmal:</b> ein Ursprungsland, ein Zielland, verbunden über eigene Länder</li><li><b>Nur eine Grenze:</b> einmal, nur ins direkte Nachbarland</li><li><b>Nur am Ende:</b> wie „Unbegrenzt“, aber beim Angriff darf man nichts nachholen</li></ul>
 <h3>Bonus System</h3><ul><li><b>normal:</b> der erste Tausch bringt 4 Truppen, jeder weitere 2 mehr, egal wer tauscht</li><li><b>ohne Erben:</b> keine Auszeichnungen von besiegten Gegnern</li><li><b>Max 12:</b> steigt höchstens bis 12</li><li><b>Fixwert:</b> 3 Nadeln 6, 3 Orden 8, 3 Flaggen 10, je eine 4 Truppen</li></ul>
 <h3>Namen sichtbar</h3><p>Bei „nein“ sieht man bis zum Ende nur die Farben.</p>
+<h3>Aufgabe eines Mitspielers</h3><p>Erfüllst du bei deinem Angriff die Aufgabe eines Mitspielers, spielst du deine Angriffe zu Ende. Hast du dann auch deine eigene Aufgabe erfüllt, gewinnst du, sonst der Mitspieler. Mit der Regel „Sofort Schluss“ endet das Spiel gleich.</p>
 <h3>Zuguhr</h3><p>Wer nichts tut, wird nach Ablauf der Zeit übergangen und bekommt für diese Runde keine Truppen. „Quicky“ sind 5 Minuten, im Turnier 15 Minuten.</p>
 <h2>Spielstart</h2><p>Farben und Länder werden ausgelost. Schwarz beginnt, danach folgen Weiß, Blau, Rot, Gelb und Grün. Wer als Startspieler gewählt ist, bekommt Schwarz.</p>
 <h2>Der Spielzug</h2>
@@ -1333,14 +1438,14 @@ P.anleitung=()=>titel('Spielanleitung')+`<div class="text">
 <h2>Spielende</h2><p>Das Spiel endet sofort, wenn der Spieler am Zug seine Aufgabe erfüllt. Erfüllt er dabei nur die Aufgabe eines anderen, gewinnt dieser. Der Sieger bekommt so viele Punkte, wie Spieler dabei waren. Im Team wird geteilt.</p></div>`;
 
 P.faq=wt=>titel('Fragen und Antworten')+`<div class="text faq">
-<h3>Wie fange ich an?</h3><p>Auf dem Marktplatz die Spieler und Regeln einstellen und „Spiel starten“ drücken.</p>
+<h3>Wie fange ich an?</h3><p>Im Hauptmenü die Spieler und Regeln einstellen und „Spiel starten“ drücken.</p>
 <h3>Wie spielen wir online?</h3><p>Der Gastgeber drückt auf der Startseite „Online-Spiel öffnen“ und schickt den Link. Die anderen öffnen ihn und tippen ihren Namen ein. Die Seite des Gastgebers muss offen und sein Gerät wach bleiben. Die Übertragung läuft verschlüsselt über freie öffentliche Relais.</p>
 ${window.LOKAL||window.GAST?'':`<h3>Wie kommen Handys dazu?</h3><p>Den QR-Code auf der Startseite scannen, Namen eintippen, fertig. Handy und PC müssen im selben WLAN sein.</p>
 <h3>Was sieht man am Fernseher nicht?</h3><p>Die geheimen Aufgaben und die Art der Auszeichnungen. Wer am Fernseher selbst spielt, deckt seine Aufgabe mit einem Knopf auf.</p>`}
 <h3>Muss jemand gehen?</h3><p>Unter „Plätze“ kann der Computer eine Farbe übernehmen, auch mitten im Spiel. Zurücktauschen geht jederzeit.</p>
 <h3>Wie viele Spiele können gleichzeitig laufen?</h3><p>Bis zu 20. Alle stehen in der Übersicht.</p>
 <h3>Wie werden Punkte und Index berechnet?</h3><p>Der Sieger bekommt einen Punkt je Mitspieler der Partie, also 3 bis 6. Index = Punkte × 1000 ÷ Spiele. Der aktuelle Index zählt nur die letzten 20 Spiele: Punkte × 50.</p>
-<h3>Wie werden Turniere und Weltmeisterschaften gewertet?</h3><p><b>Weltmeisterschaft:</b> Gruppen zu 6, jedes Spiel mit 4 Spielern, die besten 3 kommen weiter, die letzte Gruppe ist das Finale. 4 Punkte je Sieg; bei Gleichstand zählen weniger Züge für die Siege, sonst das Los.</p><p><b>Turnier und Team-WM:</b> Zuerst zählen die gewonnenen Spiele. Bei Gleichstand entscheiden die wenigsten Runden für diese Siege, dann die meisten Länder, dann die meisten Truppen am Ende der Spiele.</p>
+<h3>Wie werden Turniere und Weltmeisterschaften gewertet?</h3><p><b>Weltmeisterschaft:</b> 12 bis 48 Teilnehmer in Gruppen zu 4, 6 oder 8, jedes Spiel mit 4 Spielern. Die bessere Hälfte jeder Gruppe kommt weiter, die letzte Gruppe ist das Finale. 4 Punkte je Sieg; bei Gleichstand zählen weniger Züge für die Siege, dann mehr eroberte Länder, dann mehr Truppen. Auf Wunsch gelten je Runde andere Regeln wie bei der WM 2006.</p><p><b>Turnier und Team-WM:</b> Zuerst zählen die gewonnenen Spiele. Bei Gleichstand entscheiden die wenigsten Runden für diese Siege, dann die meisten Länder, dann die meisten Truppen am Ende der Spiele.</p>
 <h3>Wo liegen meine Daten?</h3><p>${window.LOKAL?'Nur im Speicher dieses Browsers. Wer die Browserdaten löscht, löscht auch Spielstände und Rangliste.':'Im Ordner „spielerdaten“ auf dem PC. Bei einer neuen Version diesen Ordner behalten.'}</p>
 <h3>Ich habe immer schlechte Würfel!</h3><p>Schlechte Würfe bleiben besser im Gedächtnis. Hier kannst du den Zufall selbst prüfen:</p>
 <p>${btn('wuerfeltest','🎲 6000 Mal würfeln',{},'haupt')}</p>${wt?tabelle(['Augen','1','2','3','4','5','6'],[['Anzahl'].concat(wt),['Anteil'].concat(wt.map(x=>(x/60).toFixed(1).replace('.',',')+' %'))])+'<p>Erwartet sind je 1000 (16,7 %).</p>':''}</div>`;
@@ -1389,11 +1494,12 @@ P.highscore=(s,ST,o)=>{
 /* ---------- Visitenkarte: Name, Index, Dienstgrad, Medaillen, Titel und Einträge im Buch der Rekorde ---------- */
 P.vk=(ST,n)=>{
   const p=ST.profile[n];if(!p||!p.spiele)return`<h1>Visitenkarte</h1><p class="mitte"><b>${E(n)}</b> hat noch kein Spiel beendet.</p>`;
-  const ein=[];for(const[k,t]of REKORDE)(ST.rekorde[k]||[]).forEach((e,i)=>{if(e.n===n)ein.push(`<li>${medaille(i)} ${E(t)}: ${E(e.t)}${e.g?' gegen '+E(e.g):''} <small>(${datum(e.d)})</small></li>`);});
-  return`<h1>Visitenkarte</h1><div class="karte profil"><h2>${E(n)}</h2><div>${P.grad(p.spiele)}</div>
+  const ein=[];for(const[k,t]of REKORDE)(ST.rekorde[k]||[]).forEach((e,i)=>{if(e.n===n||(p.weitere||[]).includes(e.n))ein.push(`<li>${medaille(i)} ${E(t)}: ${E(e.t)}${e.g?' gegen '+E(e.g):''} <small>(${datum(e.d)})</small></li>`);});
+  const namen=[n].concat(p.weitere||[]);
+  return`<h1>Visitenkarte</h1><div class="karte profil"><h2>${E(n)}</h2>${namen.length>1?`<p class="leise">Weitere bekannte Namen: ${namen.slice(1).map(E).join(', ')}</p>`:''}<div>${P.grad(p.spiele)}</div>
     <table class="werte">${[['Index',W.index(p.punkte,p.spiele)],['Aktueller Index',W.aktuell(p)],['Spiele',p.spiele],['Siege',p.siege],['Punkte',p.punkte]].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
     <h3>Medaillen</h3><div class="medaillen">${p.medaillen.map((m,i)=>`<span class="${m?'':'blass'}">${medaille(i,m)}<small>${['Gold','Silber','Bronze'][i]}</small></span>`).join('')}</div>
-    <h3>Titel</h3>${p.titel.length||ST.titel.some(t=>t.n===n&&t.art==='ehre')?`<ul class="titel">${p.titel.map(t=>`<li>👑 ${E(t.t)}</li>`).concat(ST.titel.filter(t=>t.n===n&&t.art==='ehre').map(t=>`<li>⭐ ${E(t.t)}</li>`)).join('')}</ul>`:'<p>Noch keine.</p>'}
+    <h3>Titel</h3>${p.titel.length||ST.titel.some(t=>(t.n===n||(p.weitere||[]).includes(t.n))&&t.art==='ehre')?`<ul class="titel">${p.titel.map(t=>`<li>👑 ${E(t.t)}</li>`).concat(ST.titel.filter(t=>(t.n===n||(p.weitere||[]).includes(t.n))&&t.art==='ehre').map(t=>`<li>⭐ ${E(t.t)}</li>`)).join('')}</ul>`:'<p>Noch keine.</p>'}
     <h3>Buch der Rekorde</h3>${ein.length?`<ul class="titel">${ein.join('')}</ul>`:'<p>Noch kein Eintrag.</p>'}</div>`;
 };
 
@@ -1409,6 +1515,28 @@ P.profile=(ST,o)=>{
     ${o.tv?`<div class="knoepfe">${btn('profilWeg','Profil löschen',{n:p.n},'klein')}</div>`:''}</div>`).join('')}</div>`:'<p class="mitte">Noch keine Profile. Nach dem ersten beendeten Spiel erscheinen hier alle Mitspieler mit Dienstgrad, Medaillen und Titeln.</p>');
 };
 
+P.logText=(e,nm,ld)=>{const n=i=>`<b>${E(nm(i))}</b>`,l=i=>E(ld(i));
+  return{setzen:()=>`${n(e.p)} setzt ${e.n} auf ${l(e.l)}`,angriff:()=>`${n(e.p)} ${e.ok?'befreit':'greift an:'} ${l(e.nach)} von ${l(e.von)} aus (${e.vl}:${e.gl})`,schieben:()=>`${n(e.p)} verschiebt ${e.n} von ${l(e.von)} nach ${l(e.nach)}`,tausch:()=>`${n(e.p)} tauscht: ${e.n} Truppen`,ausz:()=>`${n(e.p)} erhält eine Auszeichnung`,haupt:()=>`${n(e.p)}: Hauptstadt ${l(e.l)}`,hsfaellt:()=>`Hauptstadt ${l(e.l)} fällt an ${n(e.p)}${e.m?`, dazu ${e.m} Länder`:''}`,raus:()=>`${n(e.g)} scheidet aus${e.n?`, ${e.n} Auszeichnungen gehen an ${n(e.p)}`:''}`,uebergangen:()=>`${n(e.p)} wird übergangen`,zeit:()=>`${n(e.p)}: Zeit abgelaufen`,sieg:()=>`🏆 ${e.s.map(n).join(' und ')} gewinnt`}[e.a]();};
+
+/* ---------- Historie: die letzten 50 Spiele mit Menschen, alle Züge zum Nachschauen ---------- */
+P.historie=(ST,o)=>{
+  const liste=ST.historie||[],h=o.hist&&liste.find(x=>x.id===o.hist.id);
+  if(h){const K=WE.KARTEN[h.opts.karte||'welt'],nm=i=>h.leute[i].n,ld=i=>K.laender[i].name;let r=0;
+    return titel('Spiel '+h.nr)+`<p class="mitte">${btn('histZu','◂ Zurück zur Historie')}</p><p class="mitte">${datum(h.ende,1)} · ${E(R.optText('typ',h.opts.typ))} · ${h.runden} Runden<br>${leute(h)}</p>
+    <p class="mitte">🏆 <b>${h.sieger.map(i=>E(nm(i))).join(' &amp; ')}</b> · ${P.grund({opts:h.opts,grund:h.grund,aufgabe:h.aufgaben[h.grund.p]},h.leute.map(l=>l.n))}</p>
+    <div class="karte verlauf">${o.hist.log.map(e=>{const k=e.r!==r?`<h3>Runde ${r=e.r}</h3>`:'';return k+`<div>${P.logText(e,nm,ld)}</div>`;}).join('')||'<p>Keine Züge gespeichert.</p>'}</div>`;}
+  return titel('Historie')+'<p class="mitte">Die letzten 50 Spiele mit menschlichen Spielern.</p>'+tabelle(['Nr','Ende','Spieltyp','Spieler (Sieger fett)','Runden',''],liste.map(x=>[x.nr,datum(x.ende,1),E(R.optText('typ',x.opts.typ)),leute(x),x.runden,btn('histAuf','Züge ansehen',{id:x.id},'klein haupt')]));
+};
+
+/* ---------- Mitspieler: alle, die je mitgespielt haben ---------- */
+P.mitspieler=ST=>{
+  const l=liste(ST,false).sort((a,b)=>a.n.localeCompare(b.n,'de'));
+  return titel('Mitspieler')+'<p class="mitte">Gehören zwei Namen zur selben Person, kann sie jeder zusammenlegen und wieder trennen.</p>'+(l.length?`<div class="profile">${l.map(p=>`<div class="karte profil"><h2>${E(p.n)}</h2><div>${P.grad(p.spiele)}</div><p>${p.spiele} Spiele · ${p.siege} Siege</p>
+    ${(p.weitere||[]).length?`<h3>Weitere bekannte Namen</h3>${p.weitere.map(n=>`<div class="zeile"><span>${E(n)}</span>${btn('trennen','Trennen',{n},'klein')}</div>`).join('')}`:''}
+    ${l.length>1?`<div class="zeile"><label>Auch bekannt als</label><select data-a="zusammen" data-n="${E(p.n)}"><option value="">Name wählen …</option>${l.filter(q=>q.n!==p.n).map(q=>`<option value="${E(q.n)}">${E(q.n)}</option>`).join('')}</select></div>`:''}
+    <div class="knoepfe">${btn('vk','🪪 Visitenkarte',{n:p.n},'klein haupt')}</div></div>`).join('')}</div>`:'<p class="mitte">Noch keine Mitspieler. Sie erscheinen nach dem ersten beendeten Spiel.</p>');
+};
+
 /* ---------- Archiv ---------- */
 const leute=x=>x.leute.map((l,i)=>`<span class="${x.sieger.includes(i)?'fett':''}">${Y.pferdIcon(i)}${E(l.n)}</span>`).join(' ');
 P.grund=(g,namen)=>{const t=R.aufgabeText(g,g.aufgabe||(g.sp&&g.sp[g.grund.p].aufgabe));return g.grund.art==='letzter'?'Nur noch '+E(namen[g.grund.p])+' ist übrig.':g.grund.art==='fremd'?`${E(namen[g.grund.durch])} hat dabei die Aufgabe von ${E(namen[g.grund.p])} erfüllt: „${E(t)}“`:`Aufgabe erfüllt: „${E(t)}“`;};
@@ -1420,21 +1548,29 @@ P.archiv=(ST,o)=>{
 const wmKarte=(t,o)=>{
   const letzte=t.runden.length-1,meine=gr=>gr.leute.some(i=>t.leute[i].typ!=='ai');
   const gruppe=(gr,gi,r)=>{const fin=t.runden[r].length===1,tab=W.gruppe(t,gr);
-    return`<h3>${fin?'Finale':'Gruppe '+(gi+1)} <small>(${gr.spiele.length} von ${gr.plan.length} Spielen)</small></h3>`+tabelle(['Platz','Name','Siege','Züge','Punkte'],tab.map((z,i)=>[fin&&t.ende&&i<2?['👑','🥈'][i]:!fin&&i<3&&gr.spiele.length===gr.plan.length?i+1+' ✓':i+1,t.leute[z.i[0]].typ!=='ai'?`<b>${E(z.name)}</b>`:E(z.name),z.s,z.z,z.p]),'zahlen');};
+    return`<h3>${fin?'Finale':'Gruppe '+(gi+1)} <small>(${gr.spiele.length} von ${gr.plan.length} Spielen)</small></h3>`+tabelle(['Platz','Name','Siege','Züge','Länder','Truppen','Punkte'],tab.map((z,i)=>[fin&&t.ende&&i<2?['👑','🥈'][i]:!fin&&i<(gr.weiter||3)&&gr.spiele.length===gr.plan.length?i+1+' ✓':i+1,t.leute[z.i[0]].typ!=='ai'?`<b>${E(z.name)}</b>`:E(z.name),z.s,z.z,z.l,z.t,z.p]),'zahlen');};
   const rest=t.runden[letzte].reduce((a,gr)=>a+gr.plan.length-gr.spiele.length,0),mensch=t.leute.some(l=>l.typ!=='ai');
   const offen=mensch&&t.runden[letzte].some(gr=>gr.plan.some((s,i)=>!gr.spiele.some(e=>e.g===i)&&s.some(k=>t.leute[k].typ!=='ai')));
   const kopfR=r=>t.runden[r].length===1?'Finalrunde':'Runde '+(r+1);
-  return`<div class="karte"><h2>👑 ${E(t.name)}</h2><p>Weltmeisterschaft · ${t.leute.length} Teilnehmer · ${E(R.optText('typ',t.opts.typ))} · seit ${datum(t.start)}${t.ende?' · beendet am '+datum(t.ende):' · in dieser Runde noch '+rest+' Spiele'}</p>
+  return`<div class="karte"><h2>👑 ${E(t.name)}</h2><p>Weltmeisterschaft · ${t.leute.length} Teilnehmer · ${t.wie2006?'Regeln je Runde wie 2006':E(R.optText('typ',t.opts.typ))} · seit ${datum(t.start)}${t.ende?' · beendet am '+datum(t.ende):' · in dieser Runde noch '+rest+' Spiele'}</p>
+  ${t.wie2006&&!t.ende?(([typ,start,schieben,bonus])=>`<p class="leise">Diese Runde: ${E(R.optText('typ',typ))} · ${E(R.optText('start',start))} · ${E(R.optText('schieben',schieben))} · ${E(R.optText('bonus',bonus))}</p>`)(W.WM2006[Math.max(0,Math.min(6,7-t.rundenGesamt+letzte))]):''}
   <h3>${kopfR(letzte)}</h3>${t.runden[letzte].map((gr,gi)=>meine(gr)||t.runden[letzte].length<=2?gruppe(gr,gi,letzte):`<details><summary>Gruppe ${gi+1}</summary>${gruppe(gr,gi,letzte)}</details>`).join('')}
   ${t.runden.slice(0,letzte).map((l,r)=>`<details><summary>${kopfR(r)}</summary>${l.map((gr,gi)=>gruppe(gr,gi,r)).join('')}</details>`).reverse().join('')}
   ${o.tv?`<div class="knoepfe">${t.ende?'':offen||t.laeuft?btn('turnierSpiel',t.laeuft?'▶ Laufendes Spiel fortsetzen':'▶ Mein nächstes Spiel',{id:t.id},'haupt'):'<em>Computerspiele werden gerechnet …</em>'}${btn('turnierWeg','Löschen',{id:t.id},'klein')}</div>`:''}</div>`;};
-P.turniere=(ST,o)=>{
-  const karte=t=>{if(t.runden)return wmKarte(t,o);const tab=W.tabelle(t),nr=t.spiele.length;
+P.taktowm=(ST,o)=>{
+  const wms=ST.turniere.filter(t=>t.art==='wm'),meister=ST.titel.filter(t=>t.art==='wm'||t.art==='teamwm');
+  return titel('Takto WM')+(o.tv?`<p class="mitte">${btn('wmNeu','👑 Neue Weltmeisterschaft anlegen',{},'haupt')}</p>`:'')
+    +'<h2>Weltmeister</h2>'+tabelle(['Datum','Name','Titel'],meister.map(t=>[datum(t.d),E(t.n),E(t.t)]))
+    +'<h2>Laufende Weltmeisterschaften</h2>'+(wms.filter(t=>!t.ende).map(t=>turnierKarte(t,o)).join('')||'<p>Keine.</p>')
+    +'<h2>Beendete Weltmeisterschaften</h2>'+(wms.filter(t=>t.ende).map(t=>turnierKarte(t,o)).join('')||'<p>Keine.</p>');
+};
+const turnierKarte=(t,o)=>{if(t.runden)return wmKarte(t,o);const tab=W.tabelle(t),nr=t.spiele.length;
     return`<div class="karte"><h2>${t.art==='wm'?'👑':'🏆'} ${E(t.name)}</h2><p>${t.art==='wm'?'Weltmeisterschaft':'Turnier'}${t.team?' für Teams':''} · ${E(R.optText('typ',t.opts.typ))} · ${nr} von ${t.anzahl} Spielen · seit ${datum(t.start)}${t.ende?' · beendet am '+datum(t.ende):''}</p>
     ${tabelle(['Platz','Name','Siege','Runden','Länder','Truppen'],tab.map((z,i)=>[t.ende&&i<3&&(t.art!=='wm'||i<2)?(t.art==='wm'?['👑','🥈'][i]:medaille(i)):i+1,E(z.name),z.s,z.r,z.l,z.t]),'zahlen')}
     ${o.tv?`<div class="knoepfe">${t.ende?'':btn('turnierSpiel',t.laeuft?'▶ Laufendes Spiel fortsetzen':`▶ Spiel ${nr+1} starten`,{id:t.id},'haupt')}${btn('turnierWeg','Löschen',{id:t.id},'klein')}</div>`:''}</div>`;};
-  const offen=ST.turniere.filter(t=>!t.ende),aus=ST.turniere.filter(t=>t.ende);
-  return titel('Turniere')+(o.tv?`<p class="mitte">${btn('seite','🏆 Neues Turnier auf dem Marktplatz anlegen',{s:'markt'},'haupt')}</p>`:'')+`<h2>Laufende Turniere</h2>${offen.map(karte).join('')||'<p>Keine.</p>'}<h2>Beendete Turniere</h2>${aus.map(karte).join('')||'<p>Keine.</p>'}`;
+P.turniere=(ST,o)=>{
+  const offen=ST.turniere.filter(t=>t.art!=='wm'&&!t.ende),aus=ST.turniere.filter(t=>t.art!=='wm'&&t.ende),karte=t=>turnierKarte(t,o);
+  return titel('Turniere')+(o.tv?`<p class="mitte">${btn('seite','🏆 Neues Turnier im Hauptmenü anlegen',{s:'markt'},'haupt')}</p>`:'')+`<h2>Laufende Turniere</h2>${offen.map(karte).join('')||'<p>Keine.</p>'}<h2>Beendete Turniere</h2>${aus.map(karte).join('')||'<p>Keine.</p>'}`;
 };
 })();
 
@@ -1665,8 +1801,9 @@ function blase(t,cls){const b=$('#blasen'),d=document.createElement('div');d.cla
 const nm=i=>S.spiel.sitze[i].name,ld=i=>K.laender[i].name;
 const TEMPO=[3,1.8,1,.45,.12];
 function ereignisse(ev){
-  if(!ev.length)return;const x=S.spiel,schnell=x.schnell;if(ev.some(e=>e.t==='zurueck')||schnell)karte.halt();
+  if(!ev.length)return;const x=S.spiel,eilig=e=>x.schnell&&e.p!=null&&x.sitze[e.p].typ==='ai';if(ev.some(e=>e.t==='zurueck'||eilig(e)))karte.halt();
   for(const e of ev){
+    const schnell=eilig(e);
     if(e.t==='angriff'){
       letzterKampf=e;kampfWurf=e.w.length-1;
       if(S.einst.anim&&!schnell&&seite==='spiel'){const n=e.w.length,ich=x.sitze[e.p].typ!=='ai',d=Math.min(2200,240*n)*(ich?1:TEMPO[S.einst.tempo]||1);kampfWurf=0;
@@ -1745,7 +1882,7 @@ function verschieben(){if(wahl.von==null||wahl.nach==null)return;const a={t:'sch
 
 /* ---------- Kopf und Navigation ---------- */
 const NAV=()=>[['','',[['home','Homepage']]],['Informationen','',[['kurz','In aller Kürze'],['faq','FAQ'],['anleitung','Spielanleitung'],['highscore','Highscore'],['versionen','Versionen']]],
-  ['Spielbereich','',(TV?[['markt','Marktplatz'],['uebersicht','Übersicht']]:[]).concat([['turniere','Turniere'],['archiv','Spiele Archiv']])],['Userbereich','',[['profile','Profile'],['einstellungen','Einstellungen']]]];
+  ['Spielbereich','',(TV?[['markt','Hauptmenü'],['uebersicht','Übersicht']]:[]).concat([['turniere','Turniere'],['taktowm','Takto WM'],['historie','Historie'],['archiv','Spiele Archiv']])],['Userbereich','',[['mitspieler','Mitspieler'],['profile','Profile'],['einstellungen','Einstellungen']]]];
 const navHtml=()=>(TV&&S.exe?btn('beenden','⏻ Spiel beenden',{},'breit'):'')+(S.spiel?btn('seite','▶ Zum laufenden Spiel',{s:'spiel'},'haupt breit'):'')+NAV().map(([t,,l])=>`${t?`<h4>${t}</h4>`:''}${l.filter(([k])=>TV||k!=='home').map(([k,n])=>btn('seite',n,{s:k},seite===k||(k==='highscore'&&P.reiter.includes(seite))?'an':'')).join('')}`).join('');
 /* Auszeichnungen aller Spieler in der Kopfzeile; die eigenen Sorten nur, wenn man sie sehen darf */
 function kopfAusz(){
@@ -1772,7 +1909,7 @@ function seiteHome(){
   return`<div class="start"><p class="slogan">Das ultimative Strategiespiel</p>${LOGO.replace('id="lg"','id="lg2"').replace('url(#lg)','url(#lg2)')}<p>6 Kontinente, 42 Länder, 3 bis 6 Spieler. Menschen und Computer an einem Tisch.</p>
   <div class="knoepfe mitte">${btn('seite','⚔ Neues Spiel',{s:'markt'},'haupt gross')}${S.spiel?btn('seite','▶ Zum laufenden Spiel',{s:'spiel'},'gross'):n?btn('seite',`▶ Weiterspielen (${n})`,{s:'uebersicht'},'gross'):''}${btn('seite','🏆 Turniere',{s:'turniere'},'gross')}${btn('seite','📖 Spielanleitung',{s:'anleitung'},'gross')}</div></div>${qrBlock()}`;}
 
-/* ---------- Marktplatz ---------- */
+/* ---------- Hauptmenü (neues Spiel) ---------- */
 const pillen=(a,werte,ist,daten)=>`<div class="pillen">${werte.map(([v,t])=>btn(a,t,Object.assign({v:String(v)},daten||{}),String(v)===String(ist)?'an':'')).join('')}</div>`;
 const auswahl=(a,werte,ist,daten)=>`<select data-a="${a}"${Object.entries(daten||{}).map(([k,v])=>` data-${k}="${E(v)}"`).join('')}>${werte.map(([v,t])=>`<option value="${E(v)}"${String(v)===String(ist)?' selected':''}>${E(t)}</option>`).join('')}</select>`;
 const STUFEN=[[1,'Leicht'],[2,'Mittel'],[3,'Schwer'],[4,'Meister']];
@@ -1780,13 +1917,13 @@ function seiteMarkt(){
   const M=S.markt,n=M.sitze.length,team=M.opts.typ==='team',typen=[['tv',LOKAL?'🙂 Mensch':'🖥 Hier']].concat(LOKAL&&!(S.online&&S.online.an)?[]:[['phone','📱 Handy']],[['ai','🤖 Computer']]);
   const sitze=M.sitze.map((s,i)=>`${team&&i%2===0?`<h3>Team ${i/2+1}</h3>`:''}<div class="sitz"><b>${i+1}</b>${pillen('sitzTyp',typen,s.typ,{i})}${s.typ==='ai'?auswahl('sitzStufe',STUFEN,s.level,{i}):s.typ==='tv'?`<input data-a="sitzName" data-i="${i}" value="${E(s.name)}" maxlength="16" aria-label="Name">`:S.handys&&S.handys.length?auswahl('sitzHandy',[['','Handy wählen …']].concat(S.handys.map(h=>[h.token,handyName(h)])),s.token||'',{i}):'<em>wartet auf ein Handy …</em>'}</div>`).join('');
   const opt=R.OPTIONEN.map(o=>`<h3>${E(o.name)}</h3>${pillen('opt',o.werte,M.opts[o.k],{k:o.k})}<p class="leise">${E((o.werte.find(w=>w[0]===M.opts[o.k])||[])[2]||'')}</p>`).join('');
-  return`<h1>Marktplatz</h1><p class="mitte">Hier legst du ein neues Spiel oder ein Turnier an.</p>${qrBlock(1)}<div class="zwei"><div class="karte"><h2>Spieler</h2><h3>Anzahl Spieler</h3>${pillen('anzahl',[[3,'3'],[4,'4'],[5,'5'],[6,'6']],n)}${sitze}
+  return`<h1>Hauptmenü</h1><p class="mitte">Hier legst du ein neues Spiel oder ein Turnier an.</p>${qrBlock(1)}<div class="zwei"><div class="karte"><h2>Spieler</h2><h3>Anzahl Spieler</h3>${pillen('anzahl',[[3,'3'],[4,'4'],[5,'5'],[6,'6']],n)}${sitze}
     ${M.sitze.some(s=>s.typ==='ai')?`<div class="zeile"><label>Alle Computer auf</label>${STUFEN.map(([v,t])=>btn('alleStufen',t,{v},'klein')).join('')}</div>`:''}
     <h3>Wer beginnt?</h3><div class="pillen">${btn('starter','🎲 Zufall',{v:'zufall'},M.starter==='zufall'?'an':'')}${M.sitze.map((s,i)=>btn('starter',E(s.anzeige),{v:i},M.starter===i?'an':'')).join('')}</div><p class="leise">Die Farben werden ausgelost. Wer beginnt, bekommt Schwarz.</p>
     <h3>Zuguhr</h3>${pillen('uhr',[[0,'aus'],[60,'1 Min'],[120,'2 Min'],[300,'5 Min (Quicky)'],[900,'15 Min (Turnier)']],M.uhr)}</div>
   <div class="karte"><h2>Regeln</h2><h3>Karte</h3>${pillen('opt',['welt','europa','deutschland','symmetrisch','ferrum'].map(k=>[k,WE.KARTEN[k].name]),M.opts.karte||'welt',{k:'karte'})}<p class="leise">${(k=>`${k.laender.length} Länder, ${k.kontinente.length} Gebiete`)(WE.KARTEN[M.opts.karte||'welt'])}${(M.opts.karte||'welt')==='welt'?'':' · eigener Entwurf, noch zum Testen'}</p>${opt}</div></div>
   <div class="fuss">${M.fehler?`<p class="warnung">${E(M.fehler)}</p>`:''}${btn('start','▶ Spiel starten',{},'haupt gross')}${btn('turnierform',klein()?'🏆 Turnier …':'🏆 Als Turnier anlegen …',{},'gross')}</div>
-  ${ui.turnier?`<div class="karte"><h2>Turnier anlegen</h2><p>Alle Spieler und Regeln von oben werden übernommen.</p><div class="zeile"><label>Name</label><input id="tName" maxlength="40" value="${E(ui.tName||'')}" placeholder="z. B. Weihnachtsturnier"></div><h3>Art</h3>${pillen('tArt',[['turnier','🏆 Turnier (Medaillen)'],['wm','👑 Weltmeisterschaft (Titel)']],ui.tArt||'turnier')}${(ui.tArt||'turnier')==='wm'&&M.opts.typ!=='team'?`<h3>Teilnehmer</h3>${pillen('tTeil',[[12,'12'],[24,'24'],[48,'48']],ui.tTeil||12)}<h3>Spiele je Gruppe</h3>${pillen('tJe',[[3,'3'],[6,'6'],[15,'15']],ui.tJe||3)}<p class="leise">Gruppen zu 6, jedes Spiel mit 4 Spielern, die besten 3 kommen weiter bis zum Finale. Freie Plätze füllt der Computer; reine Computerspiele werden sofort ausgerechnet. 4 Punkte je Sieg, bei Gleichstand zählen weniger Züge, sonst das Los.</p>`:`<h3>Anzahl Spiele</h3>${pillen('tAnz',[[1,'1'],[3,'3'],[6,'6'],[9,'9'],[12,'12'],[18,'18 (wie Takto)']],ui.tAnz||18)}`}<div class="knoepfe">${btn('turnierNeu','Turnier anlegen',{},'haupt gross')}</div></div>`:''}`;
+  ${ui.turnier?`<div class="karte"><h2>Turnier anlegen</h2><p>Alle Spieler und Regeln von oben werden übernommen.</p><div class="zeile"><label>Name</label><input id="tName" maxlength="40" value="${E(ui.tName||'')}" placeholder="z. B. Weihnachtsturnier"></div><h3>Art</h3>${pillen('tArt',[['turnier','🏆 Turnier (Medaillen)'],['wm','👑 Weltmeisterschaft (Titel)']],ui.tArt||'turnier')}${(ui.tArt||'turnier')==='wm'&&M.opts.typ!=='team'?`<h3>Teilnehmer</h3>${pillen('tTeil',[[12,'12'],[18,'18'],[24,'24'],[36,'36'],[48,'48']],ui.tTeil||12)}<h3>Gruppengröße</h3>${pillen('tGr',[[4,'4'],[6,'6'],[8,'8']],ui.tGr||6)}<h3>Regeln</h3>${pillen('tRegel',[[0,'immer dieselben'],[1,'je Runde wie 2006']],ui.tRegel||0)}<p class="leise">${ui.tRegel?'Spieltyp, Start-Truppen, Verschiebung und Bonus wechseln jede Runde. Bei weniger als 7 Runden wird vom Finale aus zurückgezählt.':'Die Regeln von oben gelten in jeder Runde.'} Fehlende Teilnehmer füllen Computer auf.</p><h3>Spiele je Gruppe</h3>${pillen('tJe',[[3,'3'],[6,'6'],[9,'9'],[15,'15'],[18,'18']],ui.tJe||3)}<p class="leise">Jedes Spiel hat 4 Spieler, die bessere Hälfte jeder Gruppe kommt weiter bis zum Finale. Reine Computerspiele werden sofort ausgerechnet. 4 Punkte je Sieg; bei Gleichstand zählen weniger Züge, dann eroberte Länder, dann Truppen.</p>`:`<h3>Anzahl Spiele</h3>${pillen('tAnz',[[1,'1'],[3,'3'],[6,'6'],[9,'9'],[12,'12'],[18,'18 (wie Takto)']],ui.tAnz||18)}`}<div class="knoepfe">${btn('turnierNeu','Turnier anlegen',{},'haupt gross')}</div></div>`:''}`;
 }
 function seiteUebersicht(){
   return`<h1>Übersicht</h1><p class="mitte">Deine laufenden Spiele (höchstens 20)</p>`+P.tabelle(['Nr','Spieltyp','Runde','Spieler','Letzter Zug',''],S.laufend.map(l=>[l.nr,E(R.optText('typ',l.typ))+(l.turnier?' 🏆':''),l.runde,l.namen.map((n,i)=>`<span class="${i===l.dran?'fett':''}">${Y.pferdIcon(i)}${E(n)}</span>`).join(' '),P.datum(l.letzter,1),S.spiel&&S.spiel.id===l.id?btn('seite','Läuft gerade',{s:'spiel'},'haupt klein'):btn('oeffne','▶ Weiter',{id:l.id},'haupt klein')+btn('loesche','✕',{id:l.id,nr:l.nr},'klein')]));
@@ -1800,7 +1937,7 @@ function seiteEinst(){
 }
 function seiteWarten(){
   if(!S.ich)return`<div class="karte schmal"><h1>Mitspielen</h1><p>Wie heißt du?</p><div class="zeile"><input id="name" maxlength="16" placeholder="Dein Name" value="${E(merke('we_name')||'')}" autocomplete="nickname">${btn('join','Los geht’s',{},'haupt')}</div></div>`;
-  return`<div class="karte schmal"><h1>Hallo ${E(S.ich.name)}!</h1><p>${S.fremd?`Gerade läuft ein Spiel ohne dich. ${GAST?'Der Gastgeber kann dir':'Am Fernseher kannst du dir'} unter „Plätze“ eine Farbe geben.`:S.ich.platz>=0?`Du hast Platz ${S.ich.platz+1}. Es geht gleich los.`:'Alle Plätze sind besetzt. Auf dem Marktplatz kann ein Platz frei gemacht werden.'}</p><div class="knoepfe">${btn('umbenennen','Anderer Name')}${btn('seite','📖 Spielanleitung',{s:'anleitung'})}${btn('seite','🏆 Highscore',{s:'highscore'})}${btn('seite','🎨 Design',{s:'einstellungen'})}</div></div>`;
+  return`<div class="karte schmal"><h1>Hallo ${E(S.ich.name)}!</h1><p>${S.fremd?`Gerade läuft ein Spiel ohne dich. ${GAST?'Der Gastgeber kann dir':'Am Fernseher kannst du dir'} unter „Plätze“ eine Farbe geben.`:S.ich.platz>=0?`Du hast Platz ${S.ich.platz+1}. Es geht gleich los.`:'Alle Plätze sind besetzt. Im Hauptmenü kann ein Platz frei gemacht werden.'}</p><div class="knoepfe">${btn('umbenennen','Anderer Name')}${btn('seite','📖 Spielanleitung',{s:'anleitung'})}${btn('seite','🏆 Highscore',{s:'highscore'})}${btn('seite','🎨 Design',{s:'einstellungen'})}</div></div>`;
 }
 
 /* ---------- Spielseite: Leiste ---------- */
@@ -1836,8 +1973,7 @@ function kampfHtml(){
   const e=letzterKampf;if(!e||!S||!S.spiel||(e.s!=null&&e.s!==S.spiel.id))return'';const k=Math.min(kampfWurf==null?e.w.length-1:kampfWurf,e.w.length-1),[a,b]=e.w[k];let vl=0,gl=0;for(let i=0;i<=k;i++){vl+=e.w[i][2];gl+=e.w[i][3];}const aus=k===e.w.length-1;
   return`<h3>${E(ld(e.von))} ⚔ ${E(ld(e.nach))}</h3><div class="wurf"><span>${Y.pferdIcon(e.p)}${a.map(n=>Y.wuerfel(n,'#d8160c')).join('')}</span><span>${Y.pferdIcon(e.g)}${b.map(n=>Y.wuerfel(n,'#1638d8')).join('')}</span></div><p class="leise">${e.w.length>1?`Wurf ${k+1} von ${e.w.length} · `:''}Verluste: ${E(nm(e.p))} ${vl}, ${E(nm(e.g))} ${gl}${aus?e.sieg?' · <b class="rot">befreit!</b>':' · abgewehrt':''}</p>`;}
 const zeichneKampf=()=>{const e=$('#kampf');if(e)e.innerHTML=kampfHtml();};
-function logText(e){const n=i=>`<b>${E(nm(i))}</b>`,l=i=>E(ld(i));
-  return{setzen:()=>`${n(e.p)} setzt ${e.n} auf ${l(e.l)}`,angriff:()=>`${n(e.p)} ${e.ok?'befreit':'greift an:'} ${l(e.nach)} von ${l(e.von)} aus (${e.vl}:${e.gl})`,schieben:()=>`${n(e.p)} verschiebt ${e.n} von ${l(e.von)} nach ${l(e.nach)}`,tausch:()=>`${n(e.p)} tauscht: ${e.n} Truppen`,ausz:()=>`${n(e.p)} erhält eine Auszeichnung`,haupt:()=>`${n(e.p)}: Hauptstadt ${l(e.l)}`,hsfaellt:()=>`Hauptstadt ${l(e.l)} fällt an ${n(e.p)}${e.m?`, dazu ${e.m} Länder`:''}`,raus:()=>`${n(e.g)} scheidet aus${e.n?`, ${e.n} Auszeichnungen gehen an ${n(e.p)}`:''}`,uebergangen:()=>`${n(e.p)} wird übergangen`,zeit:()=>`${n(e.p)}: Zeit abgelaufen`,sieg:()=>`🏆 ${e.s.map(n).join(' und ')} gewinnt`}[e.a]();}
+const logText=e=>P.logText(e,nm,ld);
 function leisteHtml(){
   const x=S.spiel,g=x.g,i=g.dran,b=blick(),p=g.sp[b],zeig=offen(b),lokalerMensch=TV&&!g.sieger&&x.sehe.includes(i)&&menschen()>1;
   const kopf=g.sieger?`<div class="amzug"><b>Spiel beendet</b></div>`:`<div class="amzug${x.darf?' dran':''}">${Y.pferdIcon(i)}<div><b>${E(nm(i))}${!TV&&i===x.mein?' (du)':''}</b><small>${E(PHASE[g.phase])}</small></div><span id="uhr" class="uhr"></span></div>`;
@@ -1845,8 +1981,8 @@ function leisteHtml(){
   const auf=`<div class="kasten1"><h3>${Y.pferdIcon(b)}${!TV||zeig&&menschen()===1?'Deine Aufgabe':'Aufgabe von '+E(nm(b))}</h3><p>${E(aufgabe(b))}</p>${lokalerMensch?btn('geheim',geheimAuf===i?'🙈 Verdecken':geheim?'👁 Aufgabe und Auszeichnungen zeigen':'👁 Auszeichnungen zeigen',{},'klein'):''}
     <div class="ausz">${p.ausz&&zeig?[0,1,2].map(a=>`<span title="${R.AUSZ[a][1]}">${Y.auszIcon(a)}<b>${p.ausz[a]}</b></span>`).join(''):`<span>Auszeichnungen: <b>${R.anzAusz(p)}</b></span>`}<small>Nächster Tausch: ${g.opts.bonus==='fix'?'4 bis 10':R.tauschwert(g,0)}</small></div></div>`;
   const tab=`<table class="spieler"><thead><tr><th></th><th>Name</th><th title="Länder">Länder</th><th title="Truppen">Truppen</th><th title="Neue Truppen nach aktuellem Stand, ohne Tausch">Neu</th><th title="Auszeichnungen">Ausz.</th></tr></thead><tbody>${x.sitze.map((s,j)=>{const q=g.sp[j],k=R.kontinente(g,j);return`<tr class="${q.raus?'aus':''}${j===i&&!g.sieger?' dran':''}"><td>${Y.pferdIcon(j)}</td><td>${g.opts.namen||g.sieger?btn('vk',E(s.name),{n:s.typ==='ai'?'Computer ('+WE.Computer.STUFEN[s.level]+')':s.name},'vkname'):E(s.name)}${s.typ==='phone'?' 📱':''}${s.ab?' ⚠':''}${team(g,b,j)?' 🤝':''}${k.length?`<small>${k.map(z=>K.kontinente[z].name).join(', ')}</small>`:''}</td><td>${R.anzahl(g,j)}</td><td>${R.truppen(g,j)}</td><td>${q.raus||g.sieger?'–':'+'+R.nachschub(g,j).summe}</td><td>${R.anzAusz(q)}</td></tr>`;}).join('')}</tbody></table>`;
-  const nurKI=TV&&!g.sieger&&!x.sitze.some((s,j)=>s.typ!=='ai'&&!g.sp[j].raus);
-  return`${verbunden?'':'<p class="warnung">Verbindung unterbrochen …</p>'}${kopf}<div class="aktion">${aktion()}${x.tipp?`<p class="tipp">💡 ${E(tippText())}</p>`:''}${nurKI?`<div class="knoepfe">${btn('schnell',x.schnell?'⏸ Normales Tempo':'⏩ Schnell zu Ende spielen',{v:x.schnell?0:1},x.schnell?'':'haupt')}</div>`:''}${g.sieger&&siegZu===x.id?`<div class="knoepfe">${btn('siegAuf','🏆 Ergebnis anzeigen',{},'haupt')}</div>`:''}</div><div id="kampf">${kampfHtml()}</div>${auf}${tab}
+  const mitKI=TV&&!g.sieger&&x.sitze.some((s,j)=>s.typ==='ai'&&!g.sp[j].raus);
+  return`${verbunden?'':'<p class="warnung">Verbindung unterbrochen …</p>'}${kopf}<div class="aktion">${aktion()}${x.tipp?`<p class="tipp">💡 ${E(tippText())}</p>`:''}${mitKI?`<div class="knoepfe">${btn('schnell',x.schnell?'⏸ Computer wieder normal':'⏩ Computer beschleunigen',{v:x.schnell?0:1},x.schnell?'an':'')}</div>`:''}${g.sieger&&siegZu===x.id?`<div class="knoepfe">${btn('siegAuf','🏆 Ergebnis anzeigen',{},'haupt')}</div>`:''}</div><div id="kampf">${kampfHtml()}</div>${auf}${tab}
   <div class="log">${g.log.slice(-6).reverse().map(e=>`<div>${logText(e)}</div>`).join('')}</div>
   <div class="knoepfe">${btn('fenster','📜 Verlauf',{f:'verlauf'},'klein')}${btn('fenster','📖 Anleitung',{f:'anleitung'},'klein')}${TV&&!g.sieger?btn('fenster','👥 Plätze',{f:'plaetze'},'klein'):''}${TV?btn('schliesse','⏏ Spiel verlassen',{},'klein'):''}</div><p class="unten">Version ${WE.VERSION}</p>`;
 }
@@ -1860,7 +1996,7 @@ function kartenknoepfe(){
 function siegHtml(){
   const x=S.spiel,g=x.g;if(!g.sieger||siegZu===x.id)return'';const wer=g.sieger.map(nm).map(E).join(' & '),t=x.turnier;
   return`<div class="siegkarte"><div class="pokal">🏆</div><h1>${wer} ${g.sieger.length>1?'gewinnen':'gewinnt'}!</h1><p>${P.grund(g,x.sitze.map(s=>s.name))}</p><p class="leise">Runde ${g.runde} · ${g.n/g.sieger.length} Punkte</p>${x.neu.length?`<ul>${x.neu.map(n=>`<li>🎖 ${E(n)}</li>`).join('')}</ul>`:''}
-  <div class="knoepfe mitte">${TV?(t?(t.ende||t.wm&&!t.weiter?btn('turnierSeite','🏆 Turnierergebnis',{},'haupt gross'):btn('turnierSpiel',t.wm?'▶ Mein nächstes WM-Spiel':`▶ Nächstes Spiel (${t.spiel+1} von ${t.von})`,{id:t.id},'haupt gross')+btn('turnierSeite','Tabelle')):btn('nochmal','⚔ Nochmal mit denselben Spielern',{},'haupt gross')+btn('zumMarkt','Marktplatz')):''}${btn('siegZu','Karte ansehen')}</div></div>`;
+  <div class="knoepfe mitte">${TV?(t?(t.ende||t.wm&&!t.weiter?btn('turnierSeite','🏆 Turnierergebnis',{},'haupt gross'):btn('turnierSpiel',t.wm?'▶ Mein nächstes WM-Spiel':`▶ Nächstes Spiel (${t.spiel+1} von ${t.von})`,{id:t.id},'haupt gross')+btn('turnierSeite','Tabelle')):btn('nochmal','⚔ Nochmal mit denselben Spielern',{},'haupt gross')+btn('zumMarkt','Hauptmenü')):''}${btn('siegZu','Karte ansehen')}</div></div>`;
 }
 const namenAn=x=>TV?!x.namenAus:merke('we_namenaus')!==x.id;
 function zeichneSpiel(){
@@ -1884,7 +2020,7 @@ function fensterHtml(){
 }
 
 /* ---------- Zeichnen ---------- */
-const SEITEN={home:seiteHome,markt:seiteMarkt,uebersicht:seiteUebersicht,einstellungen:seiteEinst,warten:seiteWarten,kurz:P.kurz,anleitung:P.anleitung,versionen:P.versionen,faq:()=>P.faq(wt),turniere:()=>P.turniere(ST,{tv:TV}),archiv:()=>P.archiv(ST,{alle:ui.archivAlle}),profile:()=>P.profile(ST,{tv:TV,ich:S.ich&&S.ich.name})};
+const SEITEN={home:seiteHome,markt:seiteMarkt,uebersicht:seiteUebersicht,einstellungen:seiteEinst,warten:seiteWarten,kurz:P.kurz,anleitung:P.anleitung,versionen:P.versionen,faq:()=>P.faq(wt),turniere:()=>P.turniere(ST,{tv:TV}),archiv:()=>P.archiv(ST,{alle:ui.archivAlle}),historie:()=>P.historie(ST,{hist:S.hist}),mitspieler:()=>P.mitspieler(ST),taktowm:()=>P.taktowm(ST,{tv:TV}),profile:()=>P.profile(ST,{tv:TV,ich:S.ich&&S.ich.name})};
 const tippt=el=>{const a=document.activeElement;return a&&el.contains(a)&&a.tagName==='INPUT'&&a.type!=='range';};
 function setze(el,h){if(el.dataset.sig===h)return;if(tippt(el)){el.dataset.spaeter=1;return;}const f=fokusMerken();el.innerHTML=h;el.dataset.sig=h;fokusSetzen(f);}
 let alteSeite='',dsig='';
@@ -1920,15 +2056,18 @@ function klick(d){
     case'fenster':fenster={f:d.f};break;case'zu':fenster=null;break;
     case'vk':fenster={f:'vk',n:d.n};break;
     case'schluss':fenster={f:'schluss',nr:+d.nr};break;
-    /* Marktplatz */
+    /* Hauptmenü */
     case'sitzTyp':sende({a:'sitz',i:+d.i,typ:d.v,name:+d.i===0&&LOKAL?merke('we_name')||undefined:undefined});return;
     case'anzahl':sende({a:'anzahl',n:+d.v});return;case'opt':sende({a:'opt',k:d.k,v:d.v});return;case'starter':sende({a:'starter',v:d.v==='zufall'?d.v:+d.v});return;case'uhr':sende({a:'uhr',v:+d.v});return;case'alleStufen':sende({a:'alleStufen',level:+d.v});return;
     case'start':if(x&&!g.sieger&&!confirm('Das laufende Spiel wird gespeichert und bleibt in der Übersicht. Neues Spiel starten?'))return;sende({a:'start'});return;
     case'turnierform':ui.turnier=!ui.turnier;zeichne();if(ui.turnier){const e=$('#tName');if(e)e.scrollIntoView({block:'center',behavior:'smooth'});}return;
-    case'tArt':ui.tName=$('#tName').value;ui.tArt=d.v;break;case'tAnz':ui.tName=$('#tName').value;ui.tAnz=+d.v;break;case'tTeil':ui.tName=$('#tName').value;ui.tTeil=+d.v;break;case'tJe':ui.tName=$('#tName').value;ui.tJe=+d.v;break;
-    case'turnierNeu':sende({a:'turnierNeu',name:$('#tName').value,art:ui.tArt||'turnier',anzahl:ui.tAnz||18,teil:ui.tTeil||12,je:ui.tJe||3});ui.turnier=false;ui.tName='';if(!S.markt.fehler)geheZu('turniere');break;
+    case'tArt':ui.tName=$('#tName').value;ui.tArt=d.v;break;case'tAnz':ui.tName=$('#tName').value;ui.tAnz=+d.v;break;case'tTeil':ui.tName=$('#tName').value;ui.tTeil=+d.v;break;case'tJe':ui.tName=$('#tName').value;ui.tJe=+d.v;break;case'tGr':ui.tName=$('#tName').value;ui.tGr=+d.v;break;case'tRegel':ui.tName=$('#tName').value;ui.tRegel=+d.v;break;
+    case'wmNeu':ui.turnier=true;ui.tArt='wm';geheZu('markt');zeichne();{const e=$('#tName');if(e)e.scrollIntoView({block:'center'});}return;
+    case'histAuf':sende({a:'hist',id:d.id});scrollTo(0,0);$('#inhalt').scrollTop=0;return;case'histZu':sende({a:'hist'});return;
+    case'trennen':sende({a:'trennen',n:d.n});return;
+    case'turnierNeu':sende({a:'turnierNeu',name:$('#tName').value,art:ui.tArt||'turnier',anzahl:ui.tAnz||18,teil:ui.tTeil||12,je:ui.tJe||3,gr:ui.tGr||6,wie2006:!!ui.tRegel});ui.turnier=false;ui.tName='';if(!S.markt.fehler)geheZu(ui.tArt==='wm'?'taktowm':'turniere');break;
     case'turnierSpiel':sende({a:'turnierSpiel',id:d.id});return;case'turnierWeg':if(confirm('Turnier wirklich löschen? Vergebene Medaillen bleiben.'))sende({a:'turnierWeg',id:d.id});return;
-    case'turnierSeite':sende({a:'schliesse'});geheZu('turniere');break;
+    case'turnierSeite':{const wm=x&&x.turnier&&((ST.turniere.find(t=>t.id===x.turnier.id)||{}).art==='wm');sende({a:'schliesse'});geheZu(wm?'taktowm':'turniere');break;}
     case'oeffne':sende({a:'oeffne',id:d.id});return;case'loesche':if(confirm('Spiel '+d.nr+' wirklich löschen?'))sende({a:'loesche',id:d.id});return;
     case'schliesse':sende({a:'schliesse'});geheZu('home');break;
     case'nochmal':sende({a:'nochmal'});return;case'zumMarkt':sende({a:'schliesse'});geheZu('markt');break;
@@ -1967,6 +2106,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(
 document.addEventListener('input',ev=>{if(ev.target.dataset.a==='regler'){wahl.zahl=+ev.target.value;merkeZahl(+ev.target.value===maxZahl()?'max':wahl.zahl);const o=ev.target.parentNode.querySelector('output');if(o)o.textContent=zahl();}});
 document.addEventListener('change',ev=>{const e=ev.target,d=e.dataset,v=e.value;
   if(d.a==='regler'){wahl.zahl=+v;leiste();}
+  if(d.a==='zusammen'&&v){if(confirm(`„${v}“ und „${d.n}“ zusammenlegen? Beide erscheinen dann unter „${d.n}“.`))sende({a:'zusammen',von:v,zu:d.n});else e.value='';e.blur();}
   if(d.a==='sitzStufe')sende({a:'sitz',i:+d.i,level:+v});if(d.a==='sitzName'){if(+d.i===0&&LOKAL)merke('we_name',v.trim());sende({a:'sitz',i:+d.i,name:v});}if(d.a==='sitzHandy'&&v)sende({a:'sitz',i:+d.i,token:v});
   if(d.a==='platzStufe')sende({a:'platz',i:+d.i,level:+v});if(d.a==='platzHandy'&&v)sende({a:'platz',i:+d.i,token:v});if(d.a==='platzName')sende({a:'platz',i:+d.i,name:v});
 });
